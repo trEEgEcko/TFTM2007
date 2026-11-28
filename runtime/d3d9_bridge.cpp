@@ -12,6 +12,8 @@
 #include "startup_audio.h"
 #include <d3d9.h>
 #include <algorithm>
+#include <atomic>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <limits>
@@ -48,6 +50,8 @@ uint32_t (*allocate_guest)(uint32_t);
 void (*release_guest)(uint32_t);
 void *(*window_callback)(void);
 uint32_t render_scale_percent=100;
+std::atomic<bool> game_session_active{true};
+std::atomic<float> session_aspect_ratio{16.0f / 9.0f};
 TF_FrameStats frame_stats{};
 void (*frame_observer)(void)=nullptr;
 void (*operation_enter)(void)=nullptr;
@@ -187,6 +191,36 @@ uint32_t scaled_dimension(uint32_t value) {
 void apply_render_scale(D3DPRESENT_PARAMETERS& p) {
     p.BackBufferWidth=scaled_dimension(p.BackBufferWidth);
     p.BackBufferHeight=scaled_dimension(p.BackBufferHeight);
+}
+D3DVIEWPORT9 fit_viewport_aspect(const D3DVIEWPORT9& in) {
+    float aspect=session_aspect_ratio.load(std::memory_order_relaxed);
+    if(!game_session_active.load(std::memory_order_relaxed)||aspect<=0.0f||in.Width==0||in.Height==0)
+        return in;
+    const float vp_w=static_cast<float>(in.Width);
+    const float vp_h=static_cast<float>(in.Height);
+    const float current_aspect=vp_w/vp_h;
+
+    uint32_t out_x=in.X;
+    uint32_t out_y=in.Y;
+    uint32_t out_w=in.Width;
+    uint32_t out_h=in.Height;
+
+    if(current_aspect>aspect) {
+        out_w=std::max<uint32_t>(1,static_cast<uint32_t>(std::lround(vp_h*aspect)));
+        out_h=in.Height;
+        out_x=in.X+(in.Width-out_w)/2;
+    }else if(current_aspect<aspect) {
+        out_w=in.Width;
+        out_h=std::max<uint32_t>(1,static_cast<uint32_t>(std::lround(vp_w/aspect)));
+        out_y=in.Y+(in.Height-out_h)/2;
+    }
+
+    D3DVIEWPORT9 out=in;
+    out.X=out_x;
+    out.Y=out_y;
+    out.Width=out_w;
+    out.Height=out_h;
+    return out;
 }
 void store_present(uint32_t address,const D3DPRESENT_PARAMETERS& p) {
     auto output=guest<uint32_t>(address,14);if(!output)unsupported("null presentation output");
@@ -466,6 +500,12 @@ extern "C" void tf_d3d9_configure(void *base,uint64_t limit,uint32_t (*allocate)
 extern "C" void tf_d3d9_set_render_scale(uint32_t percent) {
     render_scale_percent=percent==50||percent==67||percent==100?percent:100;
 }
+extern "C" void tf_d3d9_set_session_active(uint32_t active) {
+    game_session_active.store(active!=0,std::memory_order_relaxed);
+}
+extern "C" void tf_d3d9_set_aspect_ratio(float aspect) {
+    if(aspect>0.0f)session_aspect_ratio.store(aspect,std::memory_order_relaxed);
+}
 extern "C" void tf_d3d9_set_frame_observer(void (*observer)(void)){frame_observer=observer;}
 extern "C" void tf_d3d9_set_operation_guard(void (*enter)(void),void (*leave)(void)){
     operation_enter=enter;operation_leave=leave;
@@ -537,18 +577,18 @@ extern "C" uint32_t tf_d3d9_dispatch(uint32_t kind,uint32_t method,const uint32_
         }
     }
     if(kind==Device){auto device=static_cast<IDirect3DDevice9*>(object);
-        // CreateDevice/Reset expose the reduced backbuffer dimensions to the
-        // guest. GetViewport and SetViewport must use those same coordinates;
-        // scaling SetViewport again shrinks the image into the top-left corner.
-        if(method==47&&render_scale_percent<100){
+        if(method==47){
             *argument_count=2;if(!args[1])return D3DERR_INVALIDCALL;
             auto viewport=guest<D3DVIEWPORT9>(args[1]);
-            HRESULT result=device->SetViewport(viewport);
+            D3DVIEWPORT9 fitted=fit_viewport_aspect(*viewport);
+            HRESULT result=device->SetViewport(&fitted);
             static unsigned logged=0;
             if(logged<8){
                 ++logged;
-                std::fprintf(stderr,"[d3d9] viewport %u,%u %ux%u passed unchanged, status=%08x\n",
-                    viewport->X,viewport->Y,viewport->Width,viewport->Height,uint32_t(result));
+                std::fprintf(stderr,"[d3d9] viewport %u,%u %ux%u -> %u,%u %ux%u (session=%d), status=%08x\n",
+                    viewport->X,viewport->Y,viewport->Width,viewport->Height,
+                    fitted.X,fitted.Y,fitted.Width,fitted.Height,
+                    game_session_active.load(std::memory_order_relaxed)?1:0,uint32_t(result));
             }
             return result;
         }
