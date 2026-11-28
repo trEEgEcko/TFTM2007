@@ -1,1 +1,60 @@
+name: Build Android APK
 
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK & NDK
+        uses: android-actions/setup-android@v3
+        with:
+          ndk-version: r26d
+
+      - name: Install build tools & CMake/Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build python3
+
+      - name: Build native / game artifacts
+        run: |
+          if [ -f tools/build_game.py ]; then
+            python3 tools/build_game.py
+          elif [ -d runtime ] && [ -f runtime/CMakeLists.txt ]; then
+            cmake -S runtime -B build-native -G Ninja
+            cmake --build build-native
+          fi
+
+      - name: Build Android APK
+        run: |
+          if [ -f tools/build_apk.py ]; then
+            python3 tools/build_apk.py
+          elif [ -x ./gradlew ]; then
+            ./gradlew assembleDebug
+          else
+            echo "Add your APK build script or Gradle task here"
+            exit 1
+          fi
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tfgame-android-debug
+          path: |
+            **/*.apk
+            !**/intermediates/**
