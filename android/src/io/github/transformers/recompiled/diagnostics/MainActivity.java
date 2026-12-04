@@ -43,6 +43,9 @@ public final class MainActivity extends Activity {
     private static final int PICK_IMAGE=10,PICK_ASSETS=11,PICK_DRIVER=12;
     private static final int INK=0xFFF0F4F8,MUTED=0xFF9BAABB,ACCENT=0xFFE6AB59;
     private static final int[] SCALES={50,67,100},WIDTHS={640,858,1280},HEIGHTS={360,482,720};
+    private static final String[] ASPECTS={"16:9  ·  Original","Match screen","21:9  ·  Ultrawide","32:9  ·  Super ultrawide"};
+    private static final int[] ASPECT_WIDTHS={1280,0,1680,2560};
+    private TextView aspect;
     private static final String[] RESOLUTIONS={"360p  ·  640 × 360","480p  ·  858 × 482","720p  ·  1280 × 720"};
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final ExecutorService cancellationWorker=Executors.newSingleThreadExecutor();
@@ -123,6 +126,12 @@ public final class MainActivity extends Activity {
         row.addView(resolution,new LinearLayout.LayoutParams(-2,dp(56)));
         row.setOnClickListener(new View.OnClickListener(){@Override public void onClick(View v){chooseResolution();}});
         graphics.addView(row);options.add(row);divider(graphics);
+        LinearLayout aspectRow=new LinearLayout(this);aspectRow.setOrientation(LinearLayout.HORIZONTAL);aspectRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView aspectLabel=text("Aspect ratio",15,INK);decorate(aspectLabel,"aspect_ratio",MUTED,22);aspectRow.addView(aspectLabel,new LinearLayout.LayoutParams(0,dp(56),1));aspectLabel.setGravity(Gravity.CENTER_VERTICAL);
+        aspect=text("",15,ACCENT);aspect.setGravity(Gravity.CENTER_VERTICAL|Gravity.END);
+        aspectRow.addView(aspect,new LinearLayout.LayoutParams(-2,dp(56)));
+        aspectRow.setOnClickListener(new View.OnClickListener(){@Override public void onClick(View v){chooseAspect();}});
+        graphics.addView(aspectRow);options.add(aspectRow);divider(graphics);updateAspect();
         highRes=toggle(graphics,"High-resolution textures","Sharper textures with higher memory usage.","high_res_textures");
         bloom=toggle(graphics,"Bloom","Adds a glow around bright lights.","bloom");
         shadows=toggle(graphics,"Shadows","Character and environment shadows.","shadows");
@@ -256,6 +265,24 @@ public final class MainActivity extends Activity {
                 preferences.edit().putInt("render_scale",SCALES[index]).apply();updateResolution();dialog.dismiss();
             }}).setNegativeButton("Cancel",null).show();
     }
+    private int selectedAspect(){int value=preferences.getInt("aspect",0);return value>=0&&value<ASPECTS.length?value:0;}
+    private void updateAspect(){aspect.setText(ASPECTS[selectedAspect()]+"  ›");}
+    private void chooseAspect(){
+        if(busy)return;
+        new AlertDialog.Builder(this).setTitle("Aspect ratio")
+            .setSingleChoiceItems(ASPECTS,selectedAspect(),new DialogInterface.OnClickListener(){@Override public void onClick(DialogInterface dialog,int index){
+                preferences.edit().putInt("aspect",index).apply();updateAspect();dialog.dismiss();
+            }}).setNegativeButton("Cancel",null).show();
+    }
+    /** Even base width for a 720-pixel-high mode; "Match screen" follows the real display shape. */
+    private int baseWidth(){
+        int choice=ASPECT_WIDTHS[selectedAspect()];if(choice!=0)return choice;
+        android.util.DisplayMetrics metrics=new android.util.DisplayMetrics();
+        getWindowManager().getDefaultDisplay().getRealMetrics(metrics);
+        float ratio=(float)Math.max(metrics.widthPixels,metrics.heightPixels)/Math.max(1,Math.min(metrics.widthPixels,metrics.heightPixels));
+        int width=Math.round(GameSettings.BASE_HEIGHT*ratio/2f)*2;
+        return Math.max(1280,Math.min(2560,width));
+    }
     private void setBusy(boolean value){
         busy=value;choose.setEnabled(!value);chooseAssets.setEnabled(!value);
         play.setEnabled(!value&&ready&&BuildInfo.DXVK_AVAILABLE);play.setAlpha(play.isEnabled()?1f:.45f);
@@ -302,12 +329,12 @@ public final class MainActivity extends Activity {
     private void launchGame(){
         if(busy||!ready)return;
         final int index=selectedResolution();final boolean hires=highRes.isChecked(),useBloom=bloom.isChecked(),useShadows=shadows.isChecked(),blur=motionBlur.isChecked();
-        final boolean fpsEnabled=showFps.isChecked();
+        final boolean fpsEnabled=showFps.isChecked();final int wide=baseWidth();
         setBusy(true);status("Starting game...","Applying graphics settings.");
         worker.execute(new Runnable(){@Override public void run(){
             try {
-                final int renderScale=GameSettings.prepareLaunch(gameDirectory(),hires,SCALES[index],useBloom,useShadows,blur);
-                Log.i("TFLauncher","Launch resolution="+WIDTHS[index]+"x"+HEIGHTS[index]+" highRes="+hires+" bloom="+useBloom+" shadows="+useShadows+" motionBlur="+blur+" showFps="+fpsEnabled);
+                final int renderScale=GameSettings.prepareLaunch(gameDirectory(),hires,SCALES[index],useBloom,useShadows,blur,wide);
+                Log.i("TFLauncher","Launch base="+wide+"x"+GameSettings.BASE_HEIGHT+" scale="+SCALES[index]+" highRes="+hires+" bloom="+useBloom+" shadows="+useShadows+" motionBlur="+blur+" showFps="+fpsEnabled);
                 runOnUiThread(new Runnable(){@Override public void run(){
                     if(isFinishing()||isDestroyed())return;
                     setBusy(false);Intent intent=new Intent(MainActivity.this,GameActivity.class);

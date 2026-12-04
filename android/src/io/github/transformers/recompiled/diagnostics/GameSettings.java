@@ -55,6 +55,34 @@ public final class GameSettings {
         saveOptions(gameRoot, highRes, width, height, bloom, shadows, motionBlur);
     }
 
+    /** Base height for every launch; width follows the chosen aspect ratio. */
+    public static final int BASE_HEIGHT = 720;
+
+    /**
+     * Same as the six-argument form, but with a wider base mode (for example 1680x720).
+     * Writes the base mode to pcconfig and tells the native runtime about it through
+     * widescreen-mode.txt. A width of 1280 removes the file (original 16:9 behavior).
+     */
+    public static int prepareLaunch(File gameRoot, boolean highRes, int renderScale,
+                                    boolean bloom, boolean shadows, boolean motionBlur,
+                                    int baseWidth) throws IOException {
+        if (renderScale != 50 && renderScale != 67 && renderScale != 100)
+            throw new IllegalArgumentException("Unsupported render scale");
+        if (baseWidth < 1280 || baseWidth > 3840 || (baseWidth & 1) != 0)
+            throw new IllegalArgumentException("Unsupported base width");
+        applyOptions(gameRoot, highRes, baseWidth, BASE_HEIGHT, bloom, shadows, motionBlur);
+        File marker = new File(gameRoot, "widescreen-mode.txt");
+        if (baseWidth == 1280) {
+            if (marker.exists() && !marker.delete()) throw new IOException("Cannot reset widescreen mode");
+        } else {
+            try (FileOutputStream output = new FileOutputStream(marker)) {
+                output.write((baseWidth + " " + BASE_HEIGHT + "\n").getBytes(StandardCharsets.US_ASCII));
+                output.getFD().sync();
+            }
+        }
+        return renderScale;
+    }
+
     /** Restores an accepted PC mode so persisted reduced dimensions never get scaled twice. */
     public static int prepareLaunch(File gameRoot, boolean highRes, int renderScale,
                                     boolean bloom, boolean shadows, boolean motionBlur) throws IOException {

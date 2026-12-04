@@ -262,14 +262,14 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if(activity!=null)activity.showNativeEvent(message);
     }
     private void showNativeEvent(final String message){
-        final String visible=message.startsWith("Menjalankan startup kode game")?"Loading game...":
-            message.startsWith("Memeriksa EXE")?"Loading game data...":message;
+        final String visible=message.startsWith("Running game startup code")?"Loading game...":
+            message.startsWith("Checking EXE")?"Loading game data...":message;
         ui.post(new Runnable() { @Override public void run() {
             if (!isFinishing() && !isDestroyed()) {
                 if(sessionEnded)stopService(new Intent(GameActivity.this,GameSessionService.class));
                 if(sessionEnded)refreshFpsCounter();
                 status.setText(visible);status.setVisibility(View.VISIBLE);
-                if (message.startsWith("Menjalankan startup kode game")) ui.postDelayed(new Runnable() {
+                if (message.startsWith("Running game startup code")) ui.postDelayed(new Runnable() {
                     @Override public void run() {
                         if (!isFinishing() && !isDestroyed() && visible.contentEquals(status.getText())) status.setVisibility(View.GONE);
                     }
