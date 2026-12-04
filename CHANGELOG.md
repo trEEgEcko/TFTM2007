@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — widescreen / ultrawide
+
+- Added launcher option Graphics > Aspect ratio: 16:9 (original), Match screen, 21:9, 32:9. Base mode is 720 px high with a wider width (1280 / screen-matched / 1680 / 2560); the existing 360p/480p/720p scale still applies on top.
+- Native bridge advertises one extra display mode and sets the game's own aspect setting (0x6EC2B4 = 3, real width/height) so the 3D projection follows the wider mode. Launcher passes the mode through game/widescreen-mode.txt; removed again for 16:9.
+- Remaining Indonesian startup/error strings in the native runtime are now English (GameActivity prefixes updated to match).
+- Untested on device: HUD/2D layout and Bink FMV at wide aspect need a gameplay check.
+
 ## Private build backup ? 0.5.35 / 2026-11-04
 
 - Added the full frozen recompilation and current Android/runtime/build source.
