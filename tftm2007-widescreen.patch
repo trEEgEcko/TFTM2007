@@ -1,0 +1,271 @@
+diff -ru -x work -x '*.so' -x '*.a' orig/TFTM2007-main/CHANGELOG.md TFTM2007-main/CHANGELOG.md
+--- orig/TFTM2007-main/CHANGELOG.md	2026-11-03 23:46:18.000000000 +0000
++++ TFTM2007-main/CHANGELOG.md	2026-12-04 21:52:09.074719117 +0000
+@@ -1,5 +1,12 @@
+ # Changelog
+ 
++## Unreleased — widescreen / ultrawide
++
++- Added launcher option Graphics > Aspect ratio: 16:9 (original), Match screen, 21:9, 32:9. Base mode is 720 px high with a wider width (1280 / screen-matched / 1680 / 2560); the existing 360p/480p/720p scale still applies on top.
++- Native bridge advertises one extra display mode and sets the game's own aspect setting (0x6EC2B4 = 3, real width/height) so the 3D projection follows the wider mode. Launcher passes the mode through game/widescreen-mode.txt; removed again for 16:9.
++- Remaining Indonesian startup/error strings in the native runtime are now English (GameActivity prefixes updated to match).
++- Untested on device: HUD/2D layout and Bink FMV at wide aspect need a gameplay check.
++
+ ## Private build backup ? 0.5.35 / 2026-11-04
+ 
+ - Added the full frozen recompilation and current Android/runtime/build source.
+diff -ru -x work -x '*.so' -x '*.a' orig/TFTM2007-main/android/src/io/github/transformers/recompiled/diagnostics/GameActivity.java TFTM2007-main/android/src/io/github/transformers/recompiled/diagnostics/GameActivity.java
+--- orig/TFTM2007-main/android/src/io/github/transformers/recompiled/diagnostics/GameActivity.java	2026-11-03 23:46:18.000000000 +0000
++++ TFTM2007-main/android/src/io/github/transformers/recompiled/diagnostics/GameActivity.java	2026-12-04 21:51:56.635882188 +0000
+@@ -262,14 +262,14 @@
+         if(activity!=null)activity.showNativeEvent(message);
+     }
+     private void showNativeEvent(final String message){
+-        final String visible=message.startsWith("Menjalankan startup kode game")?"Loading game...":
+-            message.startsWith("Memeriksa EXE")?"Loading game data...":message;
++        final String visible=message.startsWith("Running game startup code")?"Loading game...":
++            message.startsWith("Checking EXE")?"Loading game data...":message;
+         ui.post(new Runnable() { @Override public void run() {
+             if (!isFinishing() && !isDestroyed()) {
+                 if(sessionEnded)stopService(new Intent(GameActivity.this,GameSessionService.class));
+                 if(sessionEnded)refreshFpsCounter();
+                 status.setText(visible);status.setVisibility(View.VISIBLE);
+-                if (message.startsWith("Menjalankan startup kode game")) ui.postDelayed(new Runnable() {
++                if (message.startsWith("Running game startup code")) ui.postDelayed(new Runnable() {
+                     @Override public void run() {
+                         if (!isFinishing() && !isDestroyed() && visible.contentEquals(status.getText())) status.setVisibility(View.GONE);
+                     }
+diff -ru -x work -x '*.so' -x '*.a' orig/TFTM2007-main/android/src/io/github/transformers/recompiled/diagnostics/GameSettings.java TFTM2007-main/android/src/io/github/transformers/recompiled/diagnostics/GameSettings.java
+--- orig/TFTM2007-main/android/src/io/github/transformers/recompiled/diagnostics/GameSettings.java	2026-11-03 23:46:18.000000000 +0000
++++ TFTM2007-main/android/src/io/github/transformers/recompiled/diagnostics/GameSettings.java	2026-12-04 21:51:56.636032318 +0000
+@@ -55,6 +55,34 @@
+         saveOptions(gameRoot, highRes, width, height, bloom, shadows, motionBlur);
+     }
+ 
++    /** Base height for every launch; width follows the chosen aspect ratio. */
++    public static final int BASE_HEIGHT = 720;
++
++    /**
++     * Same as the six-argument form, but with a wider base mode (for example 1680x720).
++     * Writes the base mode to pcconfig and tells the native runtime about it through
++     * widescreen-mode.txt. A width of 1280 removes the file (original 16:9 behavior).
++     */
++    public static int prepareLaunch(File gameRoot, boolean highRes, int renderScale,
++                                    boolean bloom, boolean shadows, boolean motionBlur,
++                                    int baseWidth) throws IOException {
++        if (renderScale != 50 && renderScale != 67 && renderScale != 100)
++            throw new IllegalArgumentException("Unsupported render scale");
++        if (baseWidth < 1280 || baseWidth > 3840 || (baseWidth & 1) != 0)
++            throw new IllegalArgumentException("Unsupported base width");
++        applyOptions(gameRoot, highRes, baseWidth, BASE_HEIGHT, bloom, shadows, motionBlur);
++        File marker = new File(gameRoot, "widescreen-mode.txt");
++        if (baseWidth == 1280) {
++            if (marker.exists() && !marker.delete()) throw new IOException("Cannot reset widescreen mode");
++        } else {
++            try (FileOutputStream output = new FileOutputStream(marker)) {
++                output.write((baseWidth + " " + BASE_HEIGHT + "\n").getBytes(StandardCharsets.US_ASCII));
++                output.getFD().sync();
++            }
++        }
++        return renderScale;
++    }
++
+     /** Restores an accepted PC mode so persisted reduced dimensions never get scaled twice. */
+     public static int prepareLaunch(File gameRoot, boolean highRes, int renderScale,
+                                     boolean bloom, boolean shadows, boolean motionBlur) throws IOException {
+diff -ru -x work -x '*.so' -x '*.a' orig/TFTM2007-main/android/src/io/github/transformers/recompiled/diagnostics/MainActivity.java TFTM2007-main/android/src/io/github/transformers/recompiled/diagnostics/MainActivity.java
+--- orig/TFTM2007-main/android/src/io/github/transformers/recompiled/diagnostics/MainActivity.java	2026-11-03 23:46:18.000000000 +0000
++++ TFTM2007-main/android/src/io/github/transformers/recompiled/diagnostics/MainActivity.java	2026-12-04 21:51:56.636515721 +0000
+@@ -43,6 +43,9 @@
+     private static final int PICK_IMAGE=10,PICK_ASSETS=11,PICK_DRIVER=12;
+     private static final int INK=0xFFF0F4F8,MUTED=0xFF9BAABB,ACCENT=0xFFE6AB59;
+     private static final int[] SCALES={50,67,100},WIDTHS={640,858,1280},HEIGHTS={360,482,720};
++    private static final String[] ASPECTS={"16:9  ·  Original","Match screen","21:9  ·  Ultrawide","32:9  ·  Super ultrawide"};
++    private static final int[] ASPECT_WIDTHS={1280,0,1680,2560};
++    private TextView aspect;
+     private static final String[] RESOLUTIONS={"360p  ·  640 × 360","480p  ·  858 × 482","720p  ·  1280 × 720"};
+     private final ExecutorService worker=Executors.newSingleThreadExecutor();
+     private final ExecutorService cancellationWorker=Executors.newSingleThreadExecutor();
+@@ -123,6 +126,12 @@
+         row.addView(resolution,new LinearLayout.LayoutParams(-2,dp(56)));
+         row.setOnClickListener(new View.OnClickListener(){@Override public void onClick(View v){chooseResolution();}});
+         graphics.addView(row);options.add(row);divider(graphics);
++        LinearLayout aspectRow=new LinearLayout(this);aspectRow.setOrientation(LinearLayout.HORIZONTAL);aspectRow.setGravity(Gravity.CENTER_VERTICAL);
++        TextView aspectLabel=text("Aspect ratio",15,INK);decorate(aspectLabel,"aspect_ratio",MUTED,22);aspectRow.addView(aspectLabel,new LinearLayout.LayoutParams(0,dp(56),1));aspectLabel.setGravity(Gravity.CENTER_VERTICAL);
++        aspect=text("",15,ACCENT);aspect.setGravity(Gravity.CENTER_VERTICAL|Gravity.END);
++        aspectRow.addView(aspect,new LinearLayout.LayoutParams(-2,dp(56)));
++        aspectRow.setOnClickListener(new View.OnClickListener(){@Override public void onClick(View v){chooseAspect();}});
++        graphics.addView(aspectRow);options.add(aspectRow);divider(graphics);updateAspect();
+         highRes=toggle(graphics,"High-resolution textures","Sharper textures with higher memory usage.","high_res_textures");
+         bloom=toggle(graphics,"Bloom","Adds a glow around bright lights.","bloom");
+         shadows=toggle(graphics,"Shadows","Character and environment shadows.","shadows");
+@@ -256,6 +265,24 @@
+                 preferences.edit().putInt("render_scale",SCALES[index]).apply();updateResolution();dialog.dismiss();
+             }}).setNegativeButton("Cancel",null).show();
+     }
++    private int selectedAspect(){int value=preferences.getInt("aspect",0);return value>=0&&value<ASPECTS.length?value:0;}
++    private void updateAspect(){aspect.setText(ASPECTS[selectedAspect()]+"  ›");}
++    private void chooseAspect(){
++        if(busy)return;
++        new AlertDialog.Builder(this).setTitle("Aspect ratio")
++            .setSingleChoiceItems(ASPECTS,selectedAspect(),new DialogInterface.OnClickListener(){@Override public void onClick(DialogInterface dialog,int index){
++                preferences.edit().putInt("aspect",index).apply();updateAspect();dialog.dismiss();
++            }}).setNegativeButton("Cancel",null).show();
++    }
++    /** Even base width for a 720-pixel-high mode; "Match screen" follows the real display shape. */
++    private int baseWidth(){
++        int choice=ASPECT_WIDTHS[selectedAspect()];if(choice!=0)return choice;
++        android.util.DisplayMetrics metrics=new android.util.DisplayMetrics();
++        getWindowManager().getDefaultDisplay().getRealMetrics(metrics);
++        float ratio=(float)Math.max(metrics.widthPixels,metrics.heightPixels)/Math.max(1,Math.min(metrics.widthPixels,metrics.heightPixels));
++        int width=Math.round(GameSettings.BASE_HEIGHT*ratio/2f)*2;
++        return Math.max(1280,Math.min(2560,width));
++    }
+     private void setBusy(boolean value){
+         busy=value;choose.setEnabled(!value);chooseAssets.setEnabled(!value);
+         play.setEnabled(!value&&ready&&BuildInfo.DXVK_AVAILABLE);play.setAlpha(play.isEnabled()?1f:.45f);
+@@ -302,12 +329,12 @@
+     private void launchGame(){
+         if(busy||!ready)return;
+         final int index=selectedResolution();final boolean hires=highRes.isChecked(),useBloom=bloom.isChecked(),useShadows=shadows.isChecked(),blur=motionBlur.isChecked();
+-        final boolean fpsEnabled=showFps.isChecked();
++        final boolean fpsEnabled=showFps.isChecked();final int wide=baseWidth();
+         setBusy(true);status("Starting game...","Applying graphics settings.");
+         worker.execute(new Runnable(){@Override public void run(){
+             try {
+-                final int renderScale=GameSettings.prepareLaunch(gameDirectory(),hires,SCALES[index],useBloom,useShadows,blur);
+-                Log.i("TFLauncher","Launch resolution="+WIDTHS[index]+"x"+HEIGHTS[index]+" highRes="+hires+" bloom="+useBloom+" shadows="+useShadows+" motionBlur="+blur+" showFps="+fpsEnabled);
++                final int renderScale=GameSettings.prepareLaunch(gameDirectory(),hires,SCALES[index],useBloom,useShadows,blur,wide);
++                Log.i("TFLauncher","Launch base="+wide+"x"+GameSettings.BASE_HEIGHT+" scale="+SCALES[index]+" highRes="+hires+" bloom="+useBloom+" shadows="+useShadows+" motionBlur="+blur+" showFps="+fpsEnabled);
+                 runOnUiThread(new Runnable(){@Override public void run(){
+                     if(isFinishing()||isDestroyed())return;
+                     setBusy(false);Intent intent=new Intent(MainActivity.this,GameActivity.class);
+diff -ru -x work -x '*.so' -x '*.a' orig/TFTM2007-main/runtime/android_game.cpp TFTM2007-main/runtime/android_game.cpp
+--- orig/TFTM2007-main/runtime/android_game.cpp	2026-11-03 23:46:18.000000000 +0000
++++ TFTM2007-main/runtime/android_game.cpp	2026-12-04 21:51:56.635679943 +0000
+@@ -113,7 +113,7 @@
+     if (log < 0) return 93;
+     if (dup2(log,STDOUT_FILENO)<0 || dup2(log,STDERR_FILENO)<0) { close(log); return 94; }
+     close(log); setvbuf(stdout,nullptr,_IONBF,0); setvbuf(stderr,nullptr,_IONBF,0);
+-    if (chdir(game_dir.c_str())) { event(env,activity,"Folder game tidak dapat dibuka."); return 95; }
++    if (chdir(game_dir.c_str())) { event(env,activity,"Cannot open the game folder."); return 95; }
+     setenv("DXVK_LOG_LEVEL","info",1);
+     setenv("DXVK_LOG_PATH",game_dir.c_str(),1);
+     (void)surface; // Surface callbacks own replaceable native windows.
+@@ -124,7 +124,7 @@
+     try {
+         tf_android_configure_vulkan_driver(game_dir.c_str(),driver_mode.c_str(),driver_path.c_str());
+         if (smoke) {
+-            event(env,activity,"Uji DXVK: menggambar segitiga dan memeriksa pixel GPU...");
++            event(env,activity,"DXVK test: drawing a triangle and checking GPU pixels...");
+             int result=tf_dxvk_smoke(width,height);
+             if (result) return result;
+             hle_mem_init(); mach_enter();
+@@ -136,7 +136,7 @@
+             return guest_result & 0x80000000u ? 18 : 0;
+         }
+         std::string image_path=game_dir+"/Transformers.exe";
+-        event(env,activity,"Memeriksa EXE dan menyiapkan bridge Direct3D 9...");
++        event(env,activity,"Checking EXE and preparing the Direct3D 9 bridge...");
+         if (tf_probe_verify_image(image_path.c_str())) return 3;
+         hle_mem_init(); pe_image image{};
+         hle_set_drive('C',game_dir.c_str()); // Stable guest root; SAF links stay below it.
+@@ -154,6 +154,12 @@
+         std::fprintf(stderr,"[android] input APIs: %d\n",tf_input_register());
+         tf_user32_set_display(int(width),int(height));
+         tf_d3d9_set_render_scale(static_cast<uint32_t>(renderScale));
++        {   // widescreen-mode.txt: "<width> <height>" written by the launcher; absent = original 16:9.
++            unsigned wide_w=0,wide_h=0;FILE *wide=std::fopen((game_dir+"/widescreen-mode.txt").c_str(),"r");
++            if(wide){if(std::fscanf(wide,"%u %u",&wide_w,&wide_h)!=2)wide_w=wide_h=0;std::fclose(wide);}
++            tf_d3d9_set_custom_mode(wide_w,wide_h);
++            std::fprintf(stderr,"[android] widescreen mode=%ux%u\n",wide_w,wide_h);
++        }
+         tf_control_profile_init();tf_d3d9_set_frame_observer(observe_frame);
+         std::fprintf(stderr,"[android] internal render scale=%u%%\n",static_cast<uint32_t>(renderScale));
+         tf_d3d9_configure(reinterpret_cast<void*>(g_mem_base),UINT64_C(0x100000000),
+@@ -162,7 +168,7 @@
+         int bind = recomp_pe_bind(&image,hle_resolve_or_stub);
+         mach_leave();
+         if (bind) return 6;
+-        event(env,activity,"Menjalankan startup kode game dengan DXVK. Operasi yang belum didukung dicatat di log.");
++        event(env,activity,"Running game startup code with DXVK. Unsupported operations are logged.");
+         uint32_t result = hle_call_guest(image.entry,0,nullptr);
+         tf_audio_shutdown();
+         mach_enter(); tf_d3d9_shutdown(); mach_leave();
+@@ -171,7 +177,7 @@
+     } catch (const std::exception &error) {
+         std::fprintf(stderr,"[android] native exception: %s\n",error.what());
+         return 98;
+-    } catch (...) { event(env,activity,"Runtime native berhenti dengan exception yang tidak dikenal."); return 99; }
++    } catch (...) { event(env,activity,"The native runtime stopped with an unknown exception."); return 99; }
+ }
+ 
+ extern "C" JNIEXPORT void JNICALL
+diff -ru -x work -x '*.so' -x '*.a' orig/TFTM2007-main/runtime/d3d9_bridge.cpp TFTM2007-main/runtime/d3d9_bridge.cpp
+--- orig/TFTM2007-main/runtime/d3d9_bridge.cpp	2026-11-03 23:46:18.000000000 +0000
++++ TFTM2007-main/runtime/d3d9_bridge.cpp	2026-12-04 21:51:56.635245556 +0000
+@@ -48,6 +48,7 @@
+ void (*release_guest)(uint32_t);
+ void *(*window_callback)(void);
+ uint32_t render_scale_percent=100;
++uint32_t custom_mode_w=0,custom_mode_h=0; // Optional widescreen/ultrawide display mode.
+ TF_FrameStats frame_stats{};
+ void (*frame_observer)(void)=nullptr;
+ void (*operation_enter)(void)=nullptr;
+@@ -92,6 +93,9 @@
+ }
+ uint32_t read(uint32_t address){if(!address)unsupported("null DWORD input");uint32_t value;std::memcpy(&value,pointer(address,4),4);return value;}
+ void write(uint32_t address,uint32_t value){if(!address)unsupported("null DWORD output");std::memcpy(pointer(address,4),&value,4);}
++// The game's own aspect setting (0x6EC2B4): 3 = use the selected mode's real width/height.
++// Idempotent; re-applied before device creation so the config loader cannot override it.
++void force_custom_aspect(){if(custom_mode_w)write(0x6EC2B4u,3u);}
+ uint32_t allocation(uint64_t bytes) {
+     if(!bytes||bytes>0x10000000u)unsupported("unsupported/oversized guest allocation");
+     uint32_t address=allocate_guest(static_cast<uint32_t>(bytes));
+@@ -463,6 +467,10 @@
+     if(!allocate||!release||!limit||limit>0x100000000ull)unsupported("invalid guest memory configuration");
+     guest_base=reinterpret_cast<uintptr_t>(base);guest_limit=limit;allocate_guest=allocate;release_guest=release;window_callback=window_handle;
+ }
++extern "C" void tf_d3d9_set_custom_mode(uint32_t width,uint32_t height) {
++    bool valid=width>=800&&height>=600&&width<=8192&&height<=4320;
++    custom_mode_w=valid?(width&~1u):0;custom_mode_h=valid?(height&~1u):0;
++}
+ extern "C" void tf_d3d9_set_render_scale(uint32_t percent) {
+     render_scale_percent=percent==50||percent==67||percent==100?percent:100;
+ }
+@@ -522,13 +530,22 @@
+         if(method==5){*argument_count=4;if(!args[3])return D3DERR_INVALIDCALL;
+             D3DADAPTER_IDENTIFIER9 identifier{};auto result=d3d->GetAdapterIdentifier(args[1],args[2],&identifier);
+             if(SUCCEEDED(result))std::memcpy(pointer(args[3],1100),&identifier,1100);return result;}
++        if(method==6&&custom_mode_w){*argument_count=3;force_custom_aspect();
++            UINT count=d3d->GetAdapterModeCount(args[1],static_cast<D3DFORMAT>(args[2]));return count?count+1:0;}
++        if(method==7&&custom_mode_w){*argument_count=5;force_custom_aspect();
++            if(!args[4])return D3DERR_INVALIDCALL;
++            UINT count=d3d->GetAdapterModeCount(args[1],static_cast<D3DFORMAT>(args[2]));
++            if(count&&args[3]==count){D3DDISPLAYMODE mode{};
++                HRESULT status=d3d->EnumAdapterModes(args[1],static_cast<D3DFORMAT>(args[2]),count-1,&mode);if(FAILED(status))return status;
++                mode.Width=custom_mode_w;mode.Height=custom_mode_h;std::memcpy(pointer(args[4],sizeof mode),&mode,sizeof mode);return D3D_OK;}
++            return d3d->EnumAdapterModes(args[1],static_cast<D3DFORMAT>(args[2]),args[3],guest<D3DDISPLAYMODE>(args[4]));}
+         if(method==15){*argument_count=2;
+             // HMONITOR is opaque. Never truncate the native host's pointer.
+             // Host Win32 monitor APIs are not part of this bridge.
+             if(d3d->GetAdapterMonitor(args[1]))unsupported("native monitor handle requires a Win32 monitor bridge");return 0;}
+         if(method==16){
+             *argument_count=7;if(!args[5]||!args[6])return D3DERR_INVALIDCALL;write(args[6],0);
+-            auto window=native_window();if(!window)return D3DERR_DEVICELOST;
++            auto window=native_window();if(!window)return D3DERR_DEVICELOST;force_custom_aspect();
+             auto parameters=present_parameters(args[5]);apply_render_scale(parameters);IDirect3DDevice9 *device=nullptr;
+             HRESULT result=d3d->CreateDevice(args[1],static_cast<D3DDEVTYPE>(args[2]),window,args[4],&parameters,&device);
+             store_present(args[5],parameters);uint32_t address=SUCCEEDED(result)?wrap(device,Device):0;
+diff -ru -x work -x '*.so' -x '*.a' orig/TFTM2007-main/runtime/d3d9_bridge.h TFTM2007-main/runtime/d3d9_bridge.h
+--- orig/TFTM2007-main/runtime/d3d9_bridge.h	2026-11-03 23:46:18.000000000 +0000
++++ TFTM2007-main/runtime/d3d9_bridge.h	2026-12-04 21:51:56.635458103 +0000
+@@ -12,6 +12,8 @@
+     uint32_t (*allocate)(uint32_t), void (*release)(uint32_t),
+     void *(*native_window_handle)(void));
+ void tf_d3d9_set_render_scale(uint32_t percent);
++/* Adds one extra display mode (e.g. 1680x720) and enables the game's real-aspect mode; 0,0 disables. */
++void tf_d3d9_set_custom_mode(uint32_t width,uint32_t height);
+ void tf_d3d9_set_frame_observer(void (*observer)(void));
+ /* Optional host lifecycle serialization. Both callbacks are installed before
+  * guest execution. Suspend is called only with exclusive host ownership. */
