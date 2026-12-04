@@ -72,7 +72,10 @@ def prepare_runtime(lift_dir: Path, out: Path) -> dict:
     stub_at = header.index("#define STUB(name)")
     stub_end = header.index("\n\n#endif", stub_at)
     header = header[:stub_at] + '#define STUB(name) tf_probe_unimplemented(name)' + header[stub_end:]
-    (include / "recomp_types.h").write_text(header, encoding="utf-8")
+    # The prebuilt archive provenance was recorded from a Windows build (CRLF header). Write CRLF
+    # on every host so the strict header hash stays identical.
+    with open(include / "recomp_types.h", "w", encoding="utf-8", newline="\r\n") as stream:
+        stream.write(header)
     for name in ("win32hle.h", "pe_loader.h", "pe_format.h"):
         shutil.copyfile(checkout / "runtime/win32hle" / name, include / name)
 
