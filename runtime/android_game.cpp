@@ -113,7 +113,7 @@ Java_io_github_transformers_recompiled_diagnostics_GameActivity_nativeRun(
     if (log < 0) return 93;
     if (dup2(log,STDOUT_FILENO)<0 || dup2(log,STDERR_FILENO)<0) { close(log); return 94; }
     close(log); setvbuf(stdout,nullptr,_IONBF,0); setvbuf(stderr,nullptr,_IONBF,0);
-    if (chdir(game_dir.c_str())) { event(env,activity,"Folder game tidak dapat dibuka."); return 95; }
+    if (chdir(game_dir.c_str())) { event(env,activity,"Cannot open the game folder."); return 95; }
     setenv("DXVK_LOG_LEVEL","info",1);
     setenv("DXVK_LOG_PATH",game_dir.c_str(),1);
     (void)surface; // Surface callbacks own replaceable native windows.
@@ -124,7 +124,7 @@ Java_io_github_transformers_recompiled_diagnostics_GameActivity_nativeRun(
     try {
         tf_android_configure_vulkan_driver(game_dir.c_str(),driver_mode.c_str(),driver_path.c_str());
         if (smoke) {
-            event(env,activity,"Uji DXVK: menggambar segitiga dan memeriksa pixel GPU...");
+            event(env,activity,"DXVK test: drawing a triangle and checking GPU pixels...");
             int result=tf_dxvk_smoke(width,height);
             if (result) return result;
             hle_mem_init(); mach_enter();
@@ -136,7 +136,7 @@ Java_io_github_transformers_recompiled_diagnostics_GameActivity_nativeRun(
             return guest_result & 0x80000000u ? 18 : 0;
         }
         std::string image_path=game_dir+"/Transformers.exe";
-        event(env,activity,"Memeriksa EXE dan menyiapkan bridge Direct3D 9...");
+        event(env,activity,"Checking EXE and preparing the Direct3D 9 bridge...");
         if (tf_probe_verify_image(image_path.c_str())) return 3;
         hle_mem_init(); pe_image image{};
         hle_set_drive('C',game_dir.c_str()); // Stable guest root; SAF links stay below it.
@@ -154,6 +154,12 @@ Java_io_github_transformers_recompiled_diagnostics_GameActivity_nativeRun(
         std::fprintf(stderr,"[android] input APIs: %d\n",tf_input_register());
         tf_user32_set_display(int(width),int(height));
         tf_d3d9_set_render_scale(static_cast<uint32_t>(renderScale));
+        {   // widescreen-mode.txt: "<width> <height>" written by the launcher; absent = original 16:9.
+            unsigned wide_w=0,wide_h=0;FILE *wide=std::fopen((game_dir+"/widescreen-mode.txt").c_str(),"r");
+            if(wide){if(std::fscanf(wide,"%u %u",&wide_w,&wide_h)!=2)wide_w=wide_h=0;std::fclose(wide);}
+            tf_d3d9_set_custom_mode(wide_w,wide_h);
+            std::fprintf(stderr,"[android] widescreen mode=%ux%u\n",wide_w,wide_h);
+        }
         tf_control_profile_init();tf_d3d9_set_frame_observer(observe_frame);
         std::fprintf(stderr,"[android] internal render scale=%u%%\n",static_cast<uint32_t>(renderScale));
         tf_d3d9_configure(reinterpret_cast<void*>(g_mem_base),UINT64_C(0x100000000),
@@ -162,7 +168,7 @@ Java_io_github_transformers_recompiled_diagnostics_GameActivity_nativeRun(
         int bind = recomp_pe_bind(&image,hle_resolve_or_stub);
         mach_leave();
         if (bind) return 6;
-        event(env,activity,"Menjalankan startup kode game dengan DXVK. Operasi yang belum didukung dicatat di log.");
+        event(env,activity,"Running game startup code with DXVK. Unsupported operations are logged.");
         uint32_t result = hle_call_guest(image.entry,0,nullptr);
         tf_audio_shutdown();
         mach_enter(); tf_d3d9_shutdown(); mach_leave();
@@ -171,7 +177,7 @@ Java_io_github_transformers_recompiled_diagnostics_GameActivity_nativeRun(
     } catch (const std::exception &error) {
         std::fprintf(stderr,"[android] native exception: %s\n",error.what());
         return 98;
-    } catch (...) { event(env,activity,"Runtime native berhenti dengan exception yang tidak dikenal."); return 99; }
+    } catch (...) { event(env,activity,"The native runtime stopped with an unknown exception."); return 99; }
 }
 
 extern "C" JNIEXPORT void JNICALL

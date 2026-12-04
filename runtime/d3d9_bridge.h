@@ -12,6 +12,8 @@ void tf_d3d9_configure(void *base, uint64_t guest_limit,
     uint32_t (*allocate)(uint32_t), void (*release)(uint32_t),
     void *(*native_window_handle)(void));
 void tf_d3d9_set_render_scale(uint32_t percent);
+/* Adds one extra display mode (e.g. 1680x720) and enables the game's real-aspect mode; 0,0 disables. */
+void tf_d3d9_set_custom_mode(uint32_t width,uint32_t height);
 void tf_d3d9_set_frame_observer(void (*observer)(void));
 /* Optional host lifecycle serialization. Both callbacks are installed before
  * guest execution. Suspend is called only with exclusive host ownership. */

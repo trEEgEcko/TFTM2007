@@ -12,8 +12,6 @@
 #include "startup_audio.h"
 #include <d3d9.h>
 #include <algorithm>
-#include <atomic>
-#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <limits>
@@ -50,8 +48,7 @@ uint32_t (*allocate_guest)(uint32_t);
 void (*release_guest)(uint32_t);
 void *(*window_callback)(void);
 uint32_t render_scale_percent=100;
-std::atomic<bool> game_session_active{true};
-std::atomic<float> session_aspect_ratio{16.0f / 9.0f};
+uint32_t custom_mode_w=0,custom_mode_h=0; // Optional widescreen/ultrawide display mode.
 TF_FrameStats frame_stats{};
 void (*frame_observer)(void)=nullptr;
 void (*operation_enter)(void)=nullptr;
@@ -96,6 +93,9 @@ template<class T>T *guest(uint32_t address,uint64_t count=1) {
 }
 uint32_t read(uint32_t address){if(!address)unsupported("null DWORD input");uint32_t value;std::memcpy(&value,pointer(address,4),4);return value;}
 void write(uint32_t address,uint32_t value){if(!address)unsupported("null DWORD output");std::memcpy(pointer(address,4),&value,4);}
+// The game's own aspect setting (0x6EC2B4): 3 = use the selected mode's real width/height.
+// Idempotent; re-applied before device creation so the config loader cannot override it.
+void force_custom_aspect(){if(custom_mode_w)write(0x6EC2B4u,3u);}
 uint32_t allocation(uint64_t bytes) {
     if(!bytes||bytes>0x10000000u)unsupported("unsupported/oversized guest allocation");
     uint32_t address=allocate_guest(static_cast<uint32_t>(bytes));
@@ -191,36 +191,6 @@ uint32_t scaled_dimension(uint32_t value) {
 void apply_render_scale(D3DPRESENT_PARAMETERS& p) {
     p.BackBufferWidth=scaled_dimension(p.BackBufferWidth);
     p.BackBufferHeight=scaled_dimension(p.BackBufferHeight);
-}
-D3DVIEWPORT9 fit_viewport_aspect(const D3DVIEWPORT9& in) {
-    float aspect=session_aspect_ratio.load(std::memory_order_relaxed);
-    if(!game_session_active.load(std::memory_order_relaxed)||aspect<=0.0f||in.Width==0||in.Height==0)
-        return in;
-    const float vp_w=static_cast<float>(in.Width);
-    const float vp_h=static_cast<float>(in.Height);
-    const float current_aspect=vp_w/vp_h;
-
-    uint32_t out_x=in.X;
-    uint32_t out_y=in.Y;
-    uint32_t out_w=in.Width;
-    uint32_t out_h=in.Height;
-
-    if(current_aspect>aspect) {
-        out_w=std::max<uint32_t>(1,static_cast<uint32_t>(std::lround(vp_h*aspect)));
-        out_h=in.Height;
-        out_x=in.X+(in.Width-out_w)/2;
-    }else if(current_aspect<aspect) {
-        out_w=in.Width;
-        out_h=std::max<uint32_t>(1,static_cast<uint32_t>(std::lround(vp_w/aspect)));
-        out_y=in.Y+(in.Height-out_h)/2;
-    }
-
-    D3DVIEWPORT9 out=in;
-    out.X=out_x;
-    out.Y=out_y;
-    out.Width=out_w;
-    out.Height=out_h;
-    return out;
 }
 void store_present(uint32_t address,const D3DPRESENT_PARAMETERS& p) {
     auto output=guest<uint32_t>(address,14);if(!output)unsupported("null presentation output");
@@ -497,14 +467,12 @@ extern "C" void tf_d3d9_configure(void *base,uint64_t limit,uint32_t (*allocate)
     if(!allocate||!release||!limit||limit>0x100000000ull)unsupported("invalid guest memory configuration");
     guest_base=reinterpret_cast<uintptr_t>(base);guest_limit=limit;allocate_guest=allocate;release_guest=release;window_callback=window_handle;
 }
+extern "C" void tf_d3d9_set_custom_mode(uint32_t width,uint32_t height) {
+    bool valid=width>=800&&height>=600&&width<=8192&&height<=4320;
+    custom_mode_w=valid?(width&~1u):0;custom_mode_h=valid?(height&~1u):0;
+}
 extern "C" void tf_d3d9_set_render_scale(uint32_t percent) {
     render_scale_percent=percent==50||percent==67||percent==100?percent:100;
-}
-extern "C" void tf_d3d9_set_session_active(uint32_t active) {
-    game_session_active.store(active!=0,std::memory_order_relaxed);
-}
-extern "C" void tf_d3d9_set_aspect_ratio(float aspect) {
-    if(aspect>0.0f)session_aspect_ratio.store(aspect,std::memory_order_relaxed);
 }
 extern "C" void tf_d3d9_set_frame_observer(void (*observer)(void)){frame_observer=observer;}
 extern "C" void tf_d3d9_set_operation_guard(void (*enter)(void),void (*leave)(void)){
@@ -562,13 +530,22 @@ extern "C" uint32_t tf_d3d9_dispatch(uint32_t kind,uint32_t method,const uint32_
         if(method==5){*argument_count=4;if(!args[3])return D3DERR_INVALIDCALL;
             D3DADAPTER_IDENTIFIER9 identifier{};auto result=d3d->GetAdapterIdentifier(args[1],args[2],&identifier);
             if(SUCCEEDED(result))std::memcpy(pointer(args[3],1100),&identifier,1100);return result;}
+        if(method==6&&custom_mode_w){*argument_count=3;force_custom_aspect();
+            UINT count=d3d->GetAdapterModeCount(args[1],static_cast<D3DFORMAT>(args[2]));return count?count+1:0;}
+        if(method==7&&custom_mode_w){*argument_count=5;force_custom_aspect();
+            if(!args[4])return D3DERR_INVALIDCALL;
+            UINT count=d3d->GetAdapterModeCount(args[1],static_cast<D3DFORMAT>(args[2]));
+            if(count&&args[3]==count){D3DDISPLAYMODE mode{};
+                HRESULT status=d3d->EnumAdapterModes(args[1],static_cast<D3DFORMAT>(args[2]),count-1,&mode);if(FAILED(status))return status;
+                mode.Width=custom_mode_w;mode.Height=custom_mode_h;std::memcpy(pointer(args[4],sizeof mode),&mode,sizeof mode);return D3D_OK;}
+            return d3d->EnumAdapterModes(args[1],static_cast<D3DFORMAT>(args[2]),args[3],guest<D3DDISPLAYMODE>(args[4]));}
         if(method==15){*argument_count=2;
             // HMONITOR is opaque. Never truncate the native host's pointer.
             // Host Win32 monitor APIs are not part of this bridge.
             if(d3d->GetAdapterMonitor(args[1]))unsupported("native monitor handle requires a Win32 monitor bridge");return 0;}
         if(method==16){
             *argument_count=7;if(!args[5]||!args[6])return D3DERR_INVALIDCALL;write(args[6],0);
-            auto window=native_window();if(!window)return D3DERR_DEVICELOST;
+            auto window=native_window();if(!window)return D3DERR_DEVICELOST;force_custom_aspect();
             auto parameters=present_parameters(args[5]);apply_render_scale(parameters);IDirect3DDevice9 *device=nullptr;
             HRESULT result=d3d->CreateDevice(args[1],static_cast<D3DDEVTYPE>(args[2]),window,args[4],&parameters,&device);
             store_present(args[5],parameters);uint32_t address=SUCCEEDED(result)?wrap(device,Device):0;
@@ -577,18 +554,18 @@ extern "C" uint32_t tf_d3d9_dispatch(uint32_t kind,uint32_t method,const uint32_
         }
     }
     if(kind==Device){auto device=static_cast<IDirect3DDevice9*>(object);
-        if(method==47){
+        // CreateDevice/Reset expose the reduced backbuffer dimensions to the
+        // guest. GetViewport and SetViewport must use those same coordinates;
+        // scaling SetViewport again shrinks the image into the top-left corner.
+        if(method==47&&render_scale_percent<100){
             *argument_count=2;if(!args[1])return D3DERR_INVALIDCALL;
             auto viewport=guest<D3DVIEWPORT9>(args[1]);
-            D3DVIEWPORT9 fitted=fit_viewport_aspect(*viewport);
-            HRESULT result=device->SetViewport(&fitted);
+            HRESULT result=device->SetViewport(viewport);
             static unsigned logged=0;
             if(logged<8){
                 ++logged;
-                std::fprintf(stderr,"[d3d9] viewport %u,%u %ux%u -> %u,%u %ux%u (session=%d), status=%08x\n",
-                    viewport->X,viewport->Y,viewport->Width,viewport->Height,
-                    fitted.X,fitted.Y,fitted.Width,fitted.Height,
-                    game_session_active.load(std::memory_order_relaxed)?1:0,uint32_t(result));
+                std::fprintf(stderr,"[d3d9] viewport %u,%u %ux%u passed unchanged, status=%08x\n",
+                    viewport->X,viewport->Y,viewport->Width,viewport->Height,uint32_t(result));
             }
             return result;
         }
