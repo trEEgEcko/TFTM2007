@@ -1,0 +1,92 @@
+name: Build APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['android/**', 'runtime/**', 'tools/**', '.github/workflows/build-apk.yml']
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      NDK_VERSION: 27.1.12297006
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK pieces
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "SDK=$SDK" >> "$GITHUB_ENV"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" \
+            "platforms;android-36" "build-tools;35.0.0" "platform-tools" "ndk;${NDK_VERSION}"
+          echo "NDK=$SDK/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+
+      - run: python -m pip install -r requirements.txt
+
+      # The original Transformers.exe is NOT in the repo. Provide it one of two ways:
+      #  1) commit it to input/Transformers.exe (private repos only), or
+      #  2) set repo secret TFTM_EXE_URL to a direct download link.
+      - name: Get original Transformers.exe
+        env:
+          TFTM_EXE_URL: ${{ secrets.TFTM_EXE_URL }}
+        run: |
+          mkdir -p input
+          if [ ! -f input/Transformers.exe ]; then
+            test -n "$TFTM_EXE_URL" || { echo "No input/Transformers.exe and no TFTM_EXE_URL secret"; exit 1; }
+            curl -fL "$TFTM_EXE_URL" -o input/Transformers.exe
+          fi
+          echo "5aa3bd490f5b97f614a154fdca98cae845bb62c783c48e56042f19ac14aeefd0  input/Transformers.exe" | sha256sum -c -
+
+      - name: Restore dependencies
+        run: python tools/restore_backup.py --game-exe input/Transformers.exe --ndk "$NDK"
+
+      # Runtime (C++) changed, so relink the arm64 game runtime against the lifted core.
+      - name: Build arm64 game runtime
+        run: |
+          python tools/build_game.py --abi arm64-v8a --ndk "$NDK" \
+            --lift-dir work/lift-5aa3bd490f5b-target \
+            --core-archive work/build-arm64-release/libtransformers_lift.a \
+            --dxvk-dir work/dxvk-arm64-v8a \
+            --out work/probe-arm64-target --jobs 2
+
+      # Optional: secret SIGNING_KEYSTORE_B64 = base64 of your original .jks so updates install over the old app.
+      - name: Signing key
+        env:
+          SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+        run: |
+          mkdir -p work/signing
+          if [ -n "$SIGNING_KEYSTORE_B64" ]; then echo "$SIGNING_KEYSTORE_B64" | base64 -d > work/signing/local-debug.jks; fi
+
+      - name: Build APK (arm64 only)
+        run: |
+          python tools/build_apk.py \
+            --lift-dir work/lift-5aa3bd490f5b-target \
+            --native-root work --graphics-root work \
+            --out work/android-build \
+            --sdk "$SDK" --jdk "$JAVA_HOME" \
+            --asset-manifest work/game-assets.json \
+            --shader-cache work/shader-cache \
+            --keystore work/signing/local-debug.jks \
+            --adreno-tools work/adrenotools \
+            --turnip-driver work/turnip-26.2.5 \
+            --abis arm64-v8a
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tftm2007-apk
+          path: |
+            work/android-build/*.apk
+            work/android-build/apk-build-summary.json
