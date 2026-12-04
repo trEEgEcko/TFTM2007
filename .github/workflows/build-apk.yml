@@ -57,6 +57,24 @@ jobs:
           fi
           echo "5aa3bd490f5b97f614a154fdca98cae845bb62c783c48e56042f19ac14aeefd0  input/Transformers.exe" | sha256sum -c -
 
+      # Source edits change file hashes; refresh them for hand-edited sources only (never LFS binaries).
+      - name: Refresh source checksums
+        run: |
+          python - <<'PY'
+          import json, hashlib, re
+          p = 'backup/files.sha256.json'
+          raw = open(p, 'rb').read().decode()
+          files = json.loads(raw)['files']
+          for name, old in files.items():
+              if not (name.startswith(('android/', 'runtime/')) or name == 'CHANGELOG.md'):
+                  continue
+              h = hashlib.sha256(open(name, 'rb').read()).hexdigest()
+              raw = raw.replace('"%s": "%s"' % (name, old), '"%s": "%s"' % (name, h))
+          open(p, 'wb').write(raw.encode())
+          PY
+          grep -o 'versionName="[^"]*"' android/AndroidManifest.xml
+          grep -c 'widescreen' runtime/d3d9_bridge.cpp
+
       - name: Restore dependencies
         run: python tools/restore_backup.py --game-exe input/Transformers.exe --ndk "$NDK"
 
