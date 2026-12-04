@@ -46,7 +46,14 @@ jobs:
           mkdir -p input
           if [ ! -f input/Transformers.exe ]; then
             test -n "$TFTM_EXE_URL" || { echo "No input/Transformers.exe and no TFTM_EXE_URL secret"; exit 1; }
-            curl -fL "$TFTM_EXE_URL" -o input/Transformers.exe
+            curl -fsSL "$TFTM_EXE_URL" -o input/Transformers.exe
+          fi
+          SIZE=$(stat -c%s input/Transformers.exe)
+          echo "Downloaded $SIZE bytes (expected 3702784)"
+          if [ "$SIZE" != "3702784" ]; then
+            echo "Wrong size: the URL is not a direct download link (probably an HTML page)."
+            head -c 4 input/Transformers.exe | xxd | head -1
+            exit 1
           fi
           echo "5aa3bd490f5b97f614a154fdca98cae845bb62c783c48e56042f19ac14aeefd0  input/Transformers.exe" | sha256sum -c -
 
