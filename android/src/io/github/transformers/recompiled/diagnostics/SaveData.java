@@ -65,14 +65,40 @@ final class SaveData {
             temp.delete();
             throw new IOException("This is not a Transformers: The Game save.");
         }
-        File target = new File(dir, name);
-        if (target.exists()) {
-            File backup = new File(dir, name + ".bak");
-            if (backup.exists() && !backup.delete()) { temp.delete(); throw new IOException("Cannot replace the old backup."); }
-            if (!target.renameTo(backup)) { temp.delete(); throw new IOException("Cannot back up the current save."); }
+        // The game's reader matches names ignoring case but prefers an exact match, so an older
+        // file spelled in a different case would win. Keep exactly one file: reuse the game's
+        // own spelling when it exists and move every case-variant aside as .bak.
+        String targetName = name;
+        File[] existing = dir.listFiles();
+        long newestTime = -1;
+        if (existing != null) {
+            for (File file : existing) {
+                String fileName = file.getName();
+                if (!file.isFile() || !fileName.equalsIgnoreCase(name)) continue;
+                if (file.lastModified() > newestTime) { newestTime = file.lastModified(); targetName = fileName; }
+            }
+            for (File file : existing) {
+                String fileName = file.getName();
+                if (!file.isFile() || !fileName.equalsIgnoreCase(name)) continue;
+                File backup = new File(dir, fileName + ".bak");
+                if (backup.exists() && !backup.delete()) { temp.delete(); throw new IOException("Cannot replace the old backup."); }
+                if (!file.renameTo(backup)) { temp.delete(); throw new IOException("Cannot back up the current save."); }
+            }
         }
+        File target = new File(dir, targetName);
         if (!temp.renameTo(target)) { temp.delete(); throw new IOException("Cannot store the save."); }
+        name = targetName;
         return name;
+    }
+
+    /** Names and sizes of everything in the save folder, for the import report. */
+    static String listing(File gameRoot) {
+        File[] files = directory(gameRoot).listFiles();
+        if (files == null || files.length == 0) return "(empty)";
+        java.util.Arrays.sort(files);
+        StringBuilder text = new StringBuilder();
+        for (File file : files) text.append(file.getName()).append("  ").append(file.length()).append(" B\n");
+        return text.toString().trim();
     }
 
     static void copyTo(File source, OutputStream output) throws IOException {

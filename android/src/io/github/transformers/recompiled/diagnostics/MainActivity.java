@@ -395,7 +395,7 @@ public final class MainActivity extends Activity {
                 String saved;
                 try{saved=SaveData.importSave(gameDirectory(),name,input);}finally{input.close();}
                 runOnUiThread(new Runnable(){@Override public void run(){updateSaves();}});
-                report("Save imported",saved+" is ready. Start the game and use Load Game.");
+                report("Save imported",saved+" is ready.\n\nSave folder:\n"+SaveData.listing(gameDirectory())+"\n\nStart the game and use Load Game.");
             }catch(Exception error){Log.e("TFLauncher","Save import failed",error);report("Save not imported",error.getMessage());}
         }});
     }
