@@ -70,8 +70,8 @@ final class TouchControls {
         releaseTouches(); width=w; height=h; pixelScale=scale;
         controls.clear();
         if(w<1||h<1||profile==HIDDEN)return;
-        add("more","...",MORE,0,w/2-40,42,24);
-        add("exit","EXIT",CLOSE,0,w/2+34,42,26);
+        add("more","...",MORE,0,w-118,42,24);
+        add("exit","EXIT",CLOSE,0,w-44,42,26);
         if(menu) {
             // Separate direction pads, with the confirmation bank on the right.
             rectangle("up","UP",PAD,38,184,h*.66f-62,30,27);

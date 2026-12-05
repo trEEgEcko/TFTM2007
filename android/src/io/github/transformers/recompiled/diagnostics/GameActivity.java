@@ -98,7 +98,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 @Override public void mouse(int dx,int dy,int wheel,int buttons) {
                     if(loaded)nativeMouse(dx,dy,wheel,buttons);
                 }
-                @Override public void close() { finish(); }
+                @Override public void close() { confirmQuit(); }
                 @Override public void menu() { if(loaded&&touchUi!=null)touchUi.openSidebar(); }
             });
             controls.setEnabled(false);
@@ -177,6 +177,46 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             case KeyEvent.KEYCODE_CTRL_LEFT:return 162;case KeyEvent.KEYCODE_CTRL_RIGHT:return 163;
             case KeyEvent.KEYCODE_ALT_LEFT:return 164;case KeyEvent.KEYCODE_ALT_RIGHT:return 165;
             default:return 0;
+        }
+    }
+    private android.app.Dialog quitDialog;
+    private TextView quitButton(String label,int fill,int color,View.OnClickListener click){
+        TextView view=new TextView(this);view.setText(label);view.setTextSize(19);view.setTextColor(color);
+        view.setGravity(Gravity.CENTER);view.setTypeface(Typeface.DEFAULT,Typeface.NORMAL);
+        GradientDrawable background=new GradientDrawable();background.setColor(fill);background.setCornerRadius(dp(26));
+        view.setBackground(background);view.setOnClickListener(click);return view;
+    }
+    /** Asks before leaving, so an accidental tap on the on-screen Exit button does not end the session. */
+    private void confirmQuit(){
+        if(isFinishing()||(quitDialog!=null&&quitDialog.isShowing()))return;
+        final android.app.Dialog dialog=new android.app.Dialog(this);
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        android.widget.LinearLayout card=new android.widget.LinearLayout(this);
+        card.setOrientation(android.widget.LinearLayout.VERTICAL);card.setPadding(dp(22),dp(20),dp(22),dp(22));
+        GradientDrawable cardBackground=new GradientDrawable();cardBackground.setColor(0xFFF0F0F0);cardBackground.setCornerRadius(dp(28));
+        card.setBackground(cardBackground);
+        TextView title=new TextView(this);title.setText("Do you want to quit the game?");title.setTextColor(0xFF111111);
+        title.setTextSize(19);title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);card.addView(title);
+        TextView message=new TextView(this);message.setText("You cannot undo this action");message.setTextColor(0xFF444444);
+        message.setTextSize(16);message.setPadding(0,dp(4),0,dp(18));card.addView(message);
+        android.widget.LinearLayout row=new android.widget.LinearLayout(this);row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        android.widget.LinearLayout.LayoutParams yesPosition=new android.widget.LinearLayout.LayoutParams(0,dp(52),1);yesPosition.rightMargin=dp(6);
+        android.widget.LinearLayout.LayoutParams noPosition=new android.widget.LinearLayout.LayoutParams(0,dp(52),1);noPosition.leftMargin=dp(6);
+        row.addView(quitButton("Yes",0xFF0A7DFF,Color.WHITE,new View.OnClickListener(){@Override public void onClick(View v){dialog.dismiss();finish();}}),yesPosition);
+        row.addView(quitButton("No",0xFFE0E0E0,0xFFE53935,new View.OnClickListener(){@Override public void onClick(View v){dialog.dismiss();}}),noPosition);
+        card.addView(row);
+        dialog.setContentView(card);dialog.setCancelable(true);
+        dialog.setOnDismissListener(new android.content.DialogInterface.OnDismissListener(){@Override public void onDismiss(android.content.DialogInterface d){immersive();}});
+        android.view.Window window=dialog.getWindow();
+        if(window!=null){
+            window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
+            window.setLayout(dp(330),WindowManager.LayoutParams.WRAP_CONTENT);window.setDimAmount(0.45f);
+            window.setFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+        }
+        quitDialog=dialog;dialog.show();
+        if(window!=null){
+            window.getDecorView().setSystemUiVisibility(getWindow().getDecorView().getSystemUiVisibility());
+            window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
         }
     }
     @Override public boolean onKeyDown(int key,KeyEvent event) {
