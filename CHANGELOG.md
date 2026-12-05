@@ -2,6 +2,8 @@
 
 ## Unreleased — widescreen / ultrawide
 
+- Touch controls: the "..." menu and Exit buttons moved to the top-right corner; Exit now asks "Do you want to quit the game?" (Yes / No) before leaving.
+
 - Launcher: new Save data card to import a PC save (SaveGame0.Transformers_SavedGame) into the game's private Documents/ACTIVISION/Transformers folder and to export the newest save for backup.
 
 - Added launcher option Graphics > Aspect ratio: 16:9 (original), Match screen, 21:9, 32:9. Base mode is 720 px high with a wider width (1280 / screen-matched / 1680 / 2560); the existing 360p/480p/720p scale still applies on top.
