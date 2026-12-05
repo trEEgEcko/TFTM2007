@@ -14,14 +14,23 @@ final class SaveData {
 
     private SaveData() {}
 
-    /** Same relative location the game uses under its virtual Documents folder. */
-    static File directory(File gameRoot) {
+    /** The game keeps ACTIVISION/Transformers/SavedGames under its virtual Documents folder (same as on Windows). */
+    static File baseDirectory(File gameRoot) {
         return new File(gameRoot, "documents/ACTIVISION/Transformers");
     }
 
-    /** Newest save file, or null when the game has not written one yet. */
-    static File newest(File gameRoot) {
-        File[] files = directory(gameRoot).listFiles();
+    static File directory(File gameRoot) {
+        File base = baseDirectory(gameRoot);
+        File[] children = base.listFiles();
+        if (children != null) {
+            for (File child : children)
+                if (child.isDirectory() && child.getName().equalsIgnoreCase("SavedGames")) return child;
+        }
+        return new File(base, "SavedGames");
+    }
+
+    private static File newestIn(File dir) {
+        File[] files = dir.listFiles();
         File best = null;
         if (files == null) return null;
         for (File file : files) {
@@ -31,12 +40,24 @@ final class SaveData {
         return best;
     }
 
+    /** Newest save file (SavedGames first, then the parent folder), or null when none exists yet. */
+    static File newest(File gameRoot) {
+        File best = newestIn(directory(gameRoot));
+        return best != null ? best : newestIn(baseDirectory(gameRoot));
+    }
+
     /** Copies a PC save into the game's save folder; any existing file of that name is kept as .bak. */
     static String importSave(File gameRoot, String displayName, InputStream input) throws IOException {
         String name = displayName == null ? "" : displayName.replace('\\', '/');
         name = name.substring(name.lastIndexOf('/') + 1);
-        if (!name.endsWith(SUFFIX) || !name.matches("[A-Za-z0-9_.\\-]+"))
+        // Android renames copies ("SaveGame0_1...", "SaveGame0 (1)...") and people add prefixes
+        // ("Recomp-SaveGame0..."). The game only reads SaveGame<N>.Transformers_SavedGame, so
+        // normalise to that; N picks the profile slot (0 = Profile 1).
+        java.util.regex.Matcher slot = java.util.regex.Pattern.compile(
+            "(?i)^(?:.*[^A-Za-z0-9])?SaveGame(\\d+)(?:[ _\\-(]*\\d+\\)?)?" + java.util.regex.Pattern.quote(SUFFIX) + "$").matcher(name);
+        if (!slot.matches())
             throw new IOException("Select a file named like SaveGame0" + SUFFIX);
+        name = "SaveGame" + slot.group(1) + SUFFIX;
         File dir = directory(gameRoot);
         if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Cannot create the save folder.");
         File temp = new File(dir, ".import.tmp");
@@ -93,11 +114,16 @@ final class SaveData {
 
     /** Names and sizes of everything in the save folder, for the import report. */
     static String listing(File gameRoot) {
-        File[] files = directory(gameRoot).listFiles();
-        if (files == null || files.length == 0) return "(empty)";
-        java.util.Arrays.sort(files);
         StringBuilder text = new StringBuilder();
-        for (File file : files) text.append(file.getName()).append("  ").append(file.length()).append(" B\n");
+        for (File dir : new File[] { directory(gameRoot), baseDirectory(gameRoot) }) {
+            File[] files = dir.listFiles();
+            text.append(dir.getName()).append("/\n");
+            if (files == null || files.length == 0) { text.append("  (empty)\n"); continue; }
+            java.util.Arrays.sort(files);
+            for (File file : files) {
+                if (file.isFile()) text.append("  ").append(file.getName()).append("  ").append(file.length()).append(" B\n");
+            }
+        }
         return text.toString().trim();
     }
 
