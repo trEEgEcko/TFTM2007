@@ -40,7 +40,8 @@ import org.json.JSONObject;
 
 /** Game launcher. Imported originals remain read-only; settings use the private game copy. */
 public final class MainActivity extends Activity {
-    private static final int PICK_IMAGE=10,PICK_ASSETS=11,PICK_DRIVER=12;
+    private static final int PICK_IMAGE=10,PICK_ASSETS=11,PICK_DRIVER=12,PICK_SAVE=13,EXPORT_SAVE=14;
+    private TextView saveStatus;
     private static final int INK=0xFFF0F4F8,MUTED=0xFF9BAABB,ACCENT=0xFFE6AB59;
     private static final int[] SCALES={50,67,100},WIDTHS={640,858,1280},HEIGHTS={360,482,720};
     private static final String[] ASPECTS={"16:9  ·  Original","Match screen","21:9  ·  Ultrawide","32:9  ·  Super ultrawide"};
@@ -151,12 +152,22 @@ public final class MainActivity extends Activity {
         LinearLayout display=card(page);section(display,"DISPLAY","display_settings");
         showFps=toggle(display,"FPS counter","Show the game frame rate at the top center of the screen.","show_fps");
 
+        LinearLayout saves=card(page);section(saves,"SAVE DATA","folder_open");
+        saveStatus=text("",14,ACCENT);margin(saves,saveStatus,0,10,0,6);
+        button(saves,"Import save",false,"add_circle",new View.OnClickListener(){public void onClick(View v){
+            Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT);picker.setType("*/*");picker.addCategory(Intent.CATEGORY_OPENABLE);
+            startActivityForResult(picker,PICK_SAVE);
+        }});
+        button(saves,"Export save",false,"description",new View.OnClickListener(){public void onClick(View v){exportSave();}});
+        margin(saves,text("Saves live in the app's private storage. Import a PC save (SaveGame0.Transformers_SavedGame) or export one to back it up.",12,MUTED),0,10,0,0);
+        updateSaves();
+
         TextView footer=text("Port By Sinn",11,MUTED);footer.setGravity(Gravity.CENTER);margin(page,footer,0,10,0,0);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setClipToPadding(false);scroll.addView(page);
         setContentView(scroll);updateResolution();refresh();
     }
 
-    @Override protected void onResume(){super.onResume();if(!busy&&importer==null)refresh();}
+    @Override protected void onResume(){super.onResume();updateSaves();if(!busy&&importer==null)refresh();}
     private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
     private TextView text(String value,int size,int color){TextView view=new TextView(this);view.setText(value);view.setTextSize(size);view.setTextColor(color);return view;}
     private void space(LinearLayout parent,int height){parent.addView(new View(this),new LinearLayout.LayoutParams(1,dp(height)));}
@@ -350,6 +361,8 @@ public final class MainActivity extends Activity {
         super.onActivityResult(request,result,data);
         if(result!=RESULT_OK||data==null||data.getData()==null)return;
         if(request==PICK_DRIVER){importDriver(data.getData());return;}
+        if(request==PICK_SAVE){importSave(data.getData());return;}
+        if(request==EXPORT_SAVE){exportSaveTo(data.getData());return;}
         try{getContentResolver().takePersistableUriPermission(data.getData(),Intent.FLAG_GRANT_READ_URI_PERMISSION);}
         catch(SecurityException error){report("Folder permission unavailable","Select a local file location and allow persistent access.");return;}
         if(request==PICK_ASSETS){importAssets(data.getData());return;}
@@ -359,6 +372,51 @@ public final class MainActivity extends Activity {
             GameSources.selectExe(MainActivity.this,uri);
             runOnUiThread(new Runnable(){@Override public void run(){if(!isFinishing()&&!isDestroyed())refresh();}});
         }catch(Exception error){Log.e("TFLauncher","EXE selection failed",error);report("EXE not accepted","Select Transformers.exe from the supported game version.");}}});
+    }
+    private void updateSaves(){
+        if(saveStatus==null)return;
+        File save=SaveData.newest(gameDirectory());
+        saveStatus.setText(save==null?"No save yet. Import one or save in the game.":"Save: "+save.getName()+"  ·  "+Math.max(1,save.length()/1024)+" KB");
+    }
+    private String displayName(Uri uri){
+        Cursor cursor=null;
+        try{cursor=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null);
+            if(cursor!=null&&cursor.moveToFirst())return cursor.getString(0);}
+        catch(Exception ignored){}
+        finally{if(cursor!=null)cursor.close();}
+        return null;
+    }
+    private void importSave(final Uri uri){
+        final String name=displayName(uri);
+        worker.execute(new Runnable(){@Override public void run(){
+            try{
+                InputStream input=getContentResolver().openInputStream(uri);
+                if(input==null)throw new java.io.IOException("Cannot open the selected file.");
+                String saved;
+                try{saved=SaveData.importSave(gameDirectory(),name,input);}finally{input.close();}
+                runOnUiThread(new Runnable(){@Override public void run(){updateSaves();}});
+                report("Save imported",saved+" is ready. Start the game and use Load Game.");
+            }catch(Exception error){Log.e("TFLauncher","Save import failed",error);report("Save not imported",error.getMessage());}
+        }});
+    }
+    private void exportSave(){
+        File save=SaveData.newest(gameDirectory());
+        if(save==null){report("No save found","The game has not created a save yet. Save in the game first, or import one.");return;}
+        Intent create=new Intent(Intent.ACTION_CREATE_DOCUMENT);create.setType("application/octet-stream");
+        create.addCategory(Intent.CATEGORY_OPENABLE);create.putExtra(Intent.EXTRA_TITLE,save.getName());
+        startActivityForResult(create,EXPORT_SAVE);
+    }
+    private void exportSaveTo(final Uri uri){
+        worker.execute(new Runnable(){@Override public void run(){
+            try{
+                File save=SaveData.newest(gameDirectory());
+                if(save==null)throw new java.io.IOException("No save to export.");
+                java.io.OutputStream output=getContentResolver().openOutputStream(uri,"wt");
+                if(output==null)throw new java.io.IOException("Cannot write to the selected location.");
+                try{SaveData.copyTo(save,output);}finally{output.close();}
+                report("Save exported",save.getName()+" was copied to the location you chose.");
+            }catch(Exception error){Log.e("TFLauncher","Save export failed",error);report("Save not exported",error.getMessage());}
+        }});
     }
     private void importAssets(Uri tree){
         final AssetImporter task=new AssetImporter(getApplicationContext(),tree,gameDirectory(),new AssetImporter.Listener(){
