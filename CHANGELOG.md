@@ -2,6 +2,9 @@
 
 ## Unreleased — widescreen / ultrawide
 
+- Touch controls: Up/Down/Left/Right buttons are now circles; the Game Menu sidebar has a Control opacity slider (20–100%) that fades every on-screen control and is remembered.
+- Launcher: landscape layout with a tab rail (Play, Graphics, GPU Driver, Display, Save Data) so settings no longer need scrolling; Graphics is split into Resolution and Effects cards.
+
 - Touch controls: the "..." menu and Exit buttons moved to the top-right corner; Exit now asks "Do you want to quit the game?" (Yes / No) before leaving.
 
 - Launcher: new Save data card to import a PC save (SaveGame0.Transformers_SavedGame) into the game's private Documents/ACTIVISION/Transformers folder and to export the newest save for backup.
