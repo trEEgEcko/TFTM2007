@@ -48,6 +48,19 @@ final class TouchUiPanel {
         LinearLayout menu=column();menu.setClickable(true);
         TextView heading=text("GAME MENU",22,WHITE);heading.setTypeface(Typeface.DEFAULT,Typeface.BOLD);menu.addView(heading);
         add(menu,button("Resume game",true,new View.OnClickListener(){@Override public void onClick(View v){closeSidebar();}}),12);
+        final TextView opacityLabel=text("Control opacity  "+Math.round(controls.opacity()*100)+"%",16,WHITE);
+        opacityLabel.setTypeface(Typeface.DEFAULT,Typeface.BOLD);add(menu,opacityLabel,22);
+        SeekBar opacitySlider=new SeekBar(activity);opacitySlider.setMax(80);opacitySlider.setProgress(Math.round(controls.opacity()*100)-20);
+        opacitySlider.setProgressTintList(android.content.res.ColorStateList.valueOf(AMBER));
+        opacitySlider.setThumbTintList(android.content.res.ColorStateList.valueOf(AMBER));
+        opacitySlider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            @Override public void onProgressChanged(SeekBar bar,int progress,boolean fromUser){
+                if(!fromUser)return;controls.setOpacity((progress+20)/100f);opacityLabel.setText("Control opacity  "+(progress+20)+"%");
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar){}
+            @Override public void onStopTrackingTouch(SeekBar bar){}
+        });
+        add(menu,opacitySlider,6);
         TextView custom=text("Custom UI",19,WHITE);custom.setTypeface(Typeface.DEFAULT,Typeface.BOLD);add(menu,custom,24);
         add(menu,text("Choose a layout to edit",13,MUTED),8);
         String[] profiles={"Menu","Robot","Car"};

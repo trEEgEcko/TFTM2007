@@ -47,6 +47,9 @@ public final class MainActivity extends Activity {
     private static final String[] ASPECTS={"16:9  ·  Original","Match screen","21:9  ·  Ultrawide","32:9  ·  Super ultrawide"};
     private static final int[] ASPECT_WIDTHS={1280,0,1680,2560};
     private TextView aspect;
+    private final ArrayList<TextView> tabButtons=new ArrayList<>();
+    private final ArrayList<View> tabPages=new ArrayList<>();
+    private final ArrayList<String> tabIcons=new ArrayList<>();
     private static final String[] RESOLUTIONS={"360p  ·  640 × 360","480p  ·  858 × 482","720p  ·  1280 × 720"};
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final ExecutorService cancellationWorker=Executors.newSingleThreadExecutor();
@@ -72,23 +75,30 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);preferences=getSharedPreferences("graphics",MODE_PRIVATE);
         getWindow().setStatusBarColor(0xFF0C121B);getWindow().setNavigationBarColor(0xFF0C121B);
-        LinearLayout page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(24),dp(28),dp(24),dp(28));
-        page.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+        LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.HORIZONTAL);
+        root.setPadding(dp(20),dp(14),dp(20),dp(14));
+        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
             new int[]{0xFF182536,0xFF0C121B,0xFF14202B}));
+        LinearLayout rail=new LinearLayout(this);rail.setOrientation(LinearLayout.VERTICAL);
         LinearLayout banner=new LinearLayout(this);banner.setGravity(Gravity.CENTER_VERTICAL);
-        banner.setPadding(dp(18),dp(20),dp(18),dp(20));
+        banner.setPadding(dp(12),dp(12),dp(12),dp(12));
         banner.setBackground(background(0xFF182839,0xFF455361));
         ImageView emblem=new ImageView(this);emblem.setImageDrawable(gameLogo());
         emblem.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout.LayoutParams emblemSize=new LinearLayout.LayoutParams(dp(56),dp(56));emblemSize.rightMargin=dp(14);
+        LinearLayout.LayoutParams emblemSize=new LinearLayout.LayoutParams(dp(40),dp(40));emblemSize.rightMargin=dp(10);
         banner.addView(emblem,emblemSize);
-        TextView brand=text("Transformers : The Game",27,INK);brand.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-        brand.setLineSpacing(dp(3),1f);
+        TextView brand=text("Transformers : The Game",16,INK);brand.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        brand.setLineSpacing(dp(2),1f);
         banner.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
-        margin(page,banner,0,0,0,20);
+        margin(rail,banner,0,0,0,14);
+        final android.widget.FrameLayout pages=new android.widget.FrameLayout(this);
+        LinearLayout playPage=newPage(pages),graphicsPage=newPage(pages),driverPage=newPage(pages),displayPage=newPage(pages),savePage=newPage(pages);
+        addTab(rail,"Play","play_arrow",0);addTab(rail,"Graphics","tune",1);addTab(rail,"GPU Driver","memory",2);
+        addTab(rail,"Display","display_settings",3);addTab(rail,"Save Data","folder_open",4);
 
-        LinearLayout hero=card(page);
+        LinearLayout playRow=new LinearLayout(this);playRow.setOrientation(LinearLayout.HORIZONTAL);playRow.setBaselineAligned(false);
+        playPage.addView(playRow,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout hero=columnCard(playRow,true);
         section(hero,"PLAY","play_arrow");
         state=text("Preparing game...",22,INK);state.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         margin(hero,state,0,8,0,8);
@@ -100,7 +110,7 @@ public final class MainActivity extends Activity {
             @Override public void onClick(View view){launchGame();}
         });
 
-        LinearLayout library=card(page);section(library,"GAME FILES","folder_open");
+        LinearLayout library=columnCard(playRow,false);section(library,"GAME FILES","folder_open");
         exeState=text("Transformers.exe",14,MUTED);decorate(exeState,"description",MUTED,20);margin(library,exeState,0,12,0,0);
         dataState=text("Game data",14,MUTED);decorate(dataState,"folder_open",MUTED,20);margin(library,dataState,0,6,0,12);
         LinearLayout importRow=new LinearLayout(this);importRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -120,7 +130,10 @@ public final class MainActivity extends Activity {
             }});
         }});cancelImport.setVisibility(View.GONE);
 
-        LinearLayout graphics=card(page);section(graphics,"GRAPHICS","tune");
+        LinearLayout graphicsRow=new LinearLayout(this);graphicsRow.setOrientation(LinearLayout.HORIZONTAL);graphicsRow.setBaselineAligned(false);
+        graphicsPage.addView(graphicsRow,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout graphics=columnCard(graphicsRow,true);section(graphics,"RESOLUTION","tune");
+        LinearLayout effects=columnCard(graphicsRow,false);section(effects,"EFFECTS","contrast");
         LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);
         TextView label=text("Internal resolution",15,INK);decorate(label,"aspect_ratio",MUTED,22);row.addView(label,new LinearLayout.LayoutParams(0,dp(56),1));label.setGravity(Gravity.CENTER_VERTICAL);
         resolution=text("",15,ACCENT);resolution.setGravity(Gravity.CENTER_VERTICAL|Gravity.END);
@@ -133,13 +146,13 @@ public final class MainActivity extends Activity {
         aspectRow.addView(aspect,new LinearLayout.LayoutParams(-2,dp(56)));
         aspectRow.setOnClickListener(new View.OnClickListener(){@Override public void onClick(View v){chooseAspect();}});
         graphics.addView(aspectRow);options.add(aspectRow);divider(graphics);updateAspect();
-        highRes=toggle(graphics,"High-resolution textures","Sharper textures with higher memory usage.","high_res_textures");
-        bloom=toggle(graphics,"Bloom","Adds a glow around bright lights.","bloom");
-        shadows=toggle(graphics,"Shadows","Character and environment shadows.","shadows");
-        motionBlur=toggle(graphics,"Motion Blur","Adds blur during fast movement.","motion_blur");
+        highRes=toggle(effects,"High-resolution textures","Sharper textures with higher memory usage.","high_res_textures");
+        bloom=toggle(effects,"Bloom","Adds a glow around bright lights.","bloom");
+        shadows=toggle(effects,"Shadows","Character and environment shadows.","shadows");
+        motionBlur=toggle(effects,"Motion Blur","Adds blur during fast movement.","motion_blur");
         TextView graphicsNote=text("Settings apply when the game starts.",12,MUTED);margin(graphics,graphicsNote,0,12,0,0);
 
-        LinearLayout drivers=card(page);section(drivers,"GPU DRIVER","memory");
+        LinearLayout drivers=card(driverPage);section(drivers,"GPU DRIVER","memory");
         driverStatus=text("",14,ACCENT);margin(drivers,driverStatus,0,10,0,6);
         driverChoices=new RadioGroup(this);driverChoices.setOrientation(LinearLayout.VERTICAL);drivers.addView(driverChoices);
         addDriver=button(drivers,"Add GPU driver (.zip)",false,"add_circle",new View.OnClickListener(){public void onClick(View v){
@@ -149,10 +162,10 @@ public final class MainActivity extends Activity {
         margin(drivers,text("Driver ZIP packages for ARM64 / Adreno. Changes apply to the next game session.",12,MUTED),0,10,0,0);
         updateDrivers();
 
-        LinearLayout display=card(page);section(display,"DISPLAY","display_settings");
+        LinearLayout display=card(displayPage);section(display,"DISPLAY","display_settings");
         showFps=toggle(display,"FPS counter","Show the game frame rate at the top center of the screen.","show_fps");
 
-        LinearLayout saves=card(page);section(saves,"SAVE DATA","folder_open");
+        LinearLayout saves=card(savePage);section(saves,"SAVE DATA","folder_open");
         saveStatus=text("",14,ACCENT);margin(saves,saveStatus,0,10,0,6);
         button(saves,"Import save",false,"add_circle",new View.OnClickListener(){public void onClick(View v){
             Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT);picker.setType("*/*");picker.addCategory(Intent.CATEGORY_OPENABLE);
@@ -162,12 +175,46 @@ public final class MainActivity extends Activity {
         margin(saves,text("Saves live in the app's private storage. Import a PC save (SaveGame0.Transformers_SavedGame) or export one to back it up.",12,MUTED),0,10,0,0);
         updateSaves();
 
-        TextView footer=text("Port By Sinn",11,MUTED);footer.setGravity(Gravity.CENTER);margin(page,footer,0,10,0,0);
-        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setClipToPadding(false);scroll.addView(page);
-        setContentView(scroll);updateResolution();refresh();
+        View spacer=new View(this);rail.addView(spacer,new LinearLayout.LayoutParams(1,0,1));
+        TextView footer=text("Port By Sinn",11,MUTED);footer.setGravity(Gravity.CENTER);margin(rail,footer,0,10,0,0);
+        root.addView(rail,new LinearLayout.LayoutParams(dp(210),-1));
+        LinearLayout.LayoutParams pagesPosition=new LinearLayout.LayoutParams(0,-1,1);pagesPosition.leftMargin=dp(16);
+        root.addView(pages,pagesPosition);
+        selectTab(preferences.getInt("tab",0));
+        setContentView(root);updateResolution();refresh();
     }
 
     @Override protected void onResume(){super.onResume();updateSaves();if(!busy&&importer==null)refresh();}
+    private LinearLayout newPage(android.widget.FrameLayout pages){
+        ScrollView scroll=new ScrollView(this);scroll.setClipToPadding(false);scroll.setVerticalScrollBarEnabled(false);
+        LinearLayout column=new LinearLayout(this);column.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(column,new ScrollView.LayoutParams(-1,-2));
+        pages.addView(scroll,new android.widget.FrameLayout.LayoutParams(-1,-1));
+        scroll.setVisibility(View.GONE);tabPages.add(scroll);return column;
+    }
+    private LinearLayout columnCard(LinearLayout row,boolean first){
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(18),dp(16),dp(18),dp(16));
+        box.setBackground(background(0xE5121D2A,0xFF2D4052));
+        LinearLayout.LayoutParams position=new LinearLayout.LayoutParams(0,-1,1);if(!first)position.leftMargin=dp(14);
+        row.addView(box,position);return box;
+    }
+    private void addTab(LinearLayout rail,String label,String iconName,final int index){
+        TextView tab=text(label,16,INK);tab.setGravity(Gravity.CENTER_VERTICAL);tab.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        tab.setPadding(dp(14),0,dp(14),0);decorate(tab,iconName,MUTED,22);
+        tab.setOnClickListener(new View.OnClickListener(){@Override public void onClick(View v){selectTab(index);}});
+        LinearLayout.LayoutParams position=new LinearLayout.LayoutParams(-1,dp(48));position.bottomMargin=dp(8);
+        rail.addView(tab,position);tabButtons.add(tab);tabIcons.add(iconName);
+    }
+    private void selectTab(int index){
+        if(index<0||index>=tabPages.size())index=0;
+        for(int i=0;i<tabPages.size();++i){
+            boolean on=i==index;tabPages.get(i).setVisibility(on?View.VISIBLE:View.GONE);
+            TextView tab=tabButtons.get(i);tab.setBackground(background(on?0xFF2A3A4D:0x00000000,on?ACCENT:0x00000000));
+            tab.setTextColor(on?ACCENT:INK);
+            tab.setCompoundDrawablesRelative(icon(tabIcons.get(i),on?ACCENT:MUTED,22),null,null,null);
+        }
+        preferences.edit().putInt("tab",index).apply();
+    }
     private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
     private TextView text(String value,int size,int color){TextView view=new TextView(this);view.setText(value);view.setTextSize(size);view.setTextColor(color);return view;}
     private void space(LinearLayout parent,int height){parent.addView(new View(this),new LinearLayout.LayoutParams(1,dp(height)));}

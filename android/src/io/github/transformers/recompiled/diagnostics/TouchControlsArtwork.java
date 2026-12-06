@@ -61,7 +61,9 @@ final class TouchControlsArtwork {
             text(canvas,"MOVE",x,y+r+15,10.5f,MUTED);return;
         }
 
-        boolean rectangle=c.kind==TouchControls.PAD||c.kind==TouchControls.PEDAL||c.kind==TouchControls.BUTTON;
+        boolean directionPad=isDirectionPad(c);
+        if(directionPad)r=Math.max(c.halfWidth,c.halfHeight)*.92f;
+        boolean rectangle=!directionPad&&(c.kind==TouchControls.PAD||c.kind==TouchControls.PEDAL||c.kind==TouchControls.BUTTON);
         boolean primary=c.id.equals("melee")||c.id.equals("accept")||c.id.equals("gas");
         int background=pressed?0xEBE6AB59:primary?0xC4242B35:0xB318202B;
         int border=pressed?0xFFFFD59B:primary?0xC9E6AB59:0x73D6DFEB;
@@ -91,6 +93,11 @@ final class TouchControlsArtwork {
         if(measured>available)font*=available/measured;
         symbol(canvas,icon,x,iconY,size,ink);
         text(canvas,label,x,y+halfHeight*.60f,font,ink);
+    }
+
+    /** Up/down/left/right pads are drawn as circles; their hit areas keep the original rectangles. */
+    static boolean isDirectionPad(TouchControls.Control c){
+        return c.kind==TouchControls.PAD&&(c.id.equals("up")||c.id.equals("down")||c.id.equals("left")||c.id.equals("right"));
     }
 
     private String iconFor(TouchControls.Control c,boolean driving){

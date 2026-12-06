@@ -29,6 +29,7 @@ final class TouchControlsView extends View {
     private final HashMap<Integer,EditorFinger> editorFingers=new HashMap<>();
     private final Paint selectionPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fpsPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private float opacity=1f;
     private TextView fpsCounter;
     private boolean editing;
     private int actualProfile=TouchControls.HIDDEN;
@@ -42,6 +43,7 @@ final class TouchControlsView extends View {
     TouchControlsView(Context context,TouchControls.Output output) {
         super(context);input=new TouchControls(output);artwork=new TouchControlsArtwork(context);
         layouts=context.getSharedPreferences("touch_layouts",Context.MODE_PRIVATE);
+        opacity=Math.max(.2f,Math.min(1f,layouts.getFloat("opacity",1f)));
         setContentDescription("Transformers controls: robot movement stick, vehicle steering and pedals, camera, weapons, block and transform");
         setFocusable(false);
     }
@@ -144,8 +146,15 @@ final class TouchControlsView extends View {
     }}
     @Override protected void onDetachedFromWindow() {releaseAll();super.onDetachedFromWindow();}
 
+    float opacity(){return opacity;}
+    /** One slider fades every on-screen control; the editor always shows them fully. */
+    void setOpacity(float value){
+        opacity=Math.max(.2f,Math.min(1f,value));layouts.edit().putFloat("opacity",opacity).apply();invalidate();
+    }
     @Override protected void onDraw(Canvas canvas) {
-        super.onDraw(canvas);canvas.save();canvas.translate(left,top);canvas.scale(scale,scale);
+        super.onDraw(canvas);
+        final int layer=canvas.saveLayerAlpha(0,0,getWidth(),getHeight(),Math.round((editing?1f:opacity)*255));
+        canvas.save();canvas.translate(left,top);canvas.scale(scale,scale);
         artwork.draw(canvas,input,(getWidth()-left-right)/scale,(getHeight()-top-bottom)/scale);
         if(editing){
             TouchControls.Control fps=input.find("fps");
@@ -160,12 +169,15 @@ final class TouchControlsView extends View {
             TouchControls.Control c=input.find(selected);
             if(c!=null){
                 selectionPaint.setColor(0xFFFFD59B);selectionPaint.setStyle(Paint.Style.STROKE);selectionPaint.setStrokeWidth(2.5f);
-                if(c.kind==TouchControls.PAD||c.kind==TouchControls.PEDAL||c.kind==TouchControls.BUTTON||c.kind==TouchControls.HUD)
+                if(TouchControlsArtwork.isDirectionPad(c))
+                    canvas.drawCircle(c.x,c.y,Math.max(c.halfWidth,c.halfHeight)*.92f+3,selectionPaint);
+                else if(c.kind==TouchControls.PAD||c.kind==TouchControls.PEDAL||c.kind==TouchControls.BUTTON||c.kind==TouchControls.HUD)
                     canvas.drawRoundRect(c.x-c.halfWidth-3,c.y-c.halfHeight-3,c.x+c.halfWidth+3,c.y+c.halfHeight+3,20,20,selectionPaint);
                 else canvas.drawCircle(c.x,c.y,c.radius+3,selectionPaint);
             }
         }
         canvas.restore();
+        canvas.restoreToCount(layer);
     }
     @Override public boolean onTouchEvent(MotionEvent event) {
         if(!isEnabled())return true;
