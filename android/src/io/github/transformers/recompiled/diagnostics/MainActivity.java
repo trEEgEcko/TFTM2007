@@ -40,7 +40,7 @@ import org.json.JSONObject;
 
 /** Game launcher. Imported originals remain read-only; settings use the private game copy. */
 public final class MainActivity extends Activity {
-    private static final int PICK_IMAGE=10,PICK_ASSETS=11,PICK_DRIVER=12,PICK_SAVE=13,EXPORT_SAVE=14;
+    private static final int PICK_IMAGE=10,PICK_ASSETS=11,PICK_DRIVER=12,PICK_SAVE=13,EXPORT_SAVE=14,EXPORT_LOG=15;
     private TextView saveStatus;
     private static final int INK=0xFFF0F4F8,MUTED=0xFF9BAABB,ACCENT=0xFFE6AB59;
     private static final int[] SCALES={50,67,100},WIDTHS={640,858,1280},HEIGHTS={360,482,720};
@@ -172,6 +172,7 @@ public final class MainActivity extends Activity {
             startActivityForResult(picker,PICK_SAVE);
         }});
         button(saves,"Export save",false,"description",new View.OnClickListener(){public void onClick(View v){exportSave();}});
+        button(saves,"Export game log",false,"description",new View.OnClickListener(){public void onClick(View v){exportLog();}});
         margin(saves,text("Saves live in the app's private storage. Import a PC save (SaveGame0.Transformers_SavedGame) or export one to back it up.",12,MUTED),0,10,0,0);
         updateSaves();
 
@@ -410,6 +411,7 @@ public final class MainActivity extends Activity {
         if(request==PICK_DRIVER){importDriver(data.getData());return;}
         if(request==PICK_SAVE){importSave(data.getData());return;}
         if(request==EXPORT_SAVE){exportSaveTo(data.getData());return;}
+        if(request==EXPORT_LOG){exportLogTo(data.getData());return;}
         try{getContentResolver().takePersistableUriPermission(data.getData(),Intent.FLAG_GRANT_READ_URI_PERMISSION);}
         catch(SecurityException error){report("Folder permission unavailable","Select a local file location and allow persistent access.");return;}
         if(request==PICK_ASSETS){importAssets(data.getData());return;}
@@ -463,6 +465,24 @@ public final class MainActivity extends Activity {
                 try{SaveData.copyTo(save,output);}finally{output.close();}
                 report("Save exported",save.getName()+" was copied to the location you chose.");
             }catch(Exception error){Log.e("TFLauncher","Save export failed",error);report("Save not exported",error.getMessage());}
+        }});
+    }
+    private void exportLog(){
+        File log=new File(getFilesDir(),"dxvk-runtime.log");
+        if(!log.isFile()||log.length()==0){report("No log yet","Play the game until the problem happens, then export the log.");return;}
+        Intent create=new Intent(Intent.ACTION_CREATE_DOCUMENT);create.setType("text/plain");
+        create.addCategory(Intent.CATEGORY_OPENABLE);create.putExtra(Intent.EXTRA_TITLE,"tftm-runtime.log");
+        startActivityForResult(create,EXPORT_LOG);
+    }
+    private void exportLogTo(final Uri uri){
+        worker.execute(new Runnable(){@Override public void run(){
+            try{
+                File log=new File(getFilesDir(),"dxvk-runtime.log");
+                java.io.OutputStream output=getContentResolver().openOutputStream(uri,"wt");
+                if(output==null)throw new java.io.IOException("Cannot write to the selected location.");
+                try{SaveData.copyTo(log,output);}finally{output.close();}
+                report("Log exported","The game log ("+Math.max(1,log.length()/1024)+" KB) was copied to the location you chose.");
+            }catch(Exception error){Log.e("TFLauncher","Log export failed",error);report("Log not exported",error.getMessage());}
         }});
     }
     private void importAssets(Uri tree){
