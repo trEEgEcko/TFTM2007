@@ -1,0 +1,13 @@
+{
+  "request_sha256": "aabc85c9c1354a6df3eb9e5af95e8f07873301e9edca051e1a718791e224ad5f",
+  "shader_sha256": "34aa4b05f5607ff7f675a0292d4b2075ec7d40acf293adcdfba01bdf0dedc2df",
+  "constant_sha256": "127a0c037c6fb57f95caa448a7d32461a3625dfd4affb2b52d57e6c12ed71994",
+  "compiler": "C:\\WINDOWS\\System32\\d3dx9_31.dll",
+  "compiler_sha256": "84167b7df7e97c63f0cc15c1d272cdc7bba942f6f36a8801aec9840825891d0d",
+  "entry": "fragmentProgram",
+  "profile": "ps_3_0",
+  "flags": 512,
+  "shader_bytes": 2488,
+  "constant_bytes": 856,
+  "diagnostics": ""
+}
