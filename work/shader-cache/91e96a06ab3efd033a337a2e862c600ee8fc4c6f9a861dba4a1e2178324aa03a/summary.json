@@ -1,0 +1,13 @@
+{
+  "request_sha256": "91e96a06ab3efd033a337a2e862c600ee8fc4c6f9a861dba4a1e2178324aa03a",
+  "shader_sha256": "ce1fc3563dace6784d31856d1b7ae3fd87ea6638e03da70f32cedaf859aa98b9",
+  "constant_sha256": "f35a0d526ba8d2cca9a8091787416a982076c02a0db9a26cff72036fee975065",
+  "compiler": "C:\\WINDOWS\\System32\\d3dx9_31.dll",
+  "compiler_sha256": "84167b7df7e97c63f0cc15c1d272cdc7bba942f6f36a8801aec9840825891d0d",
+  "entry": "vertexProgram",
+  "profile": "vs_3_0",
+  "flags": 512,
+  "shader_bytes": 1624,
+  "constant_bytes": 416,
+  "diagnostics": ""
+}
