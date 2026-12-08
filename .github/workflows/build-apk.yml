@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['android/**', 'runtime/**', 'tools/**', '.github/workflows/build-apk.yml']
+    paths: ['android/**', 'runtime/**', 'tools/**', 'work/shader-cache/**', '.github/workflows/build-apk.yml']
 
 jobs:
   build:

@@ -2,6 +2,9 @@
 
 ## Unreleased — widescreen / ultrawide
 
+- Shader cache: added newly captured shaders compiled with the original d3dx9_31 (fixes the loading crash "D3DXCompileShader requires a compiled shader cache"). New tools/shader_sync.py collects, compiles and installs missing shaders over adb while playing.
+- Launcher: Export game log button to share the runtime log for bug reports.
+
 - Touch controls: Up/Down/Left/Right buttons are now circles; the Game Menu sidebar has a Control opacity slider (20–100%) that fades every on-screen control and is remembered.
 - Launcher: landscape layout with a tab rail (Play, Graphics, GPU Driver, Display, Save Data) so settings no longer need scrolling; Graphics is split into Resolution and Effects cards.
 
