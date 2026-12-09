@@ -36,3 +36,5 @@ This is an unofficial, fan-made, non-commercial hobby project. It is not affilia
 This software is provided "as is", without warranty of any kind. Use it at your own risk.
 
 This is a passion project made in my spare time. I'll fix what I can when I can, but I can't promise regular updates or support.
+
+Note: This repo contains source only. The prebuilt APK (with shader caches) is on the Releases page. Forks do not include it.
